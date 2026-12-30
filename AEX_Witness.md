@@ -1,4 +1,4 @@
-# AEX_WITNESS v1.0
+# AEX_WITNESS v1.1
 ## Third-Party Attestation and Consensus Protocol
 
 **Last Updated:** February 5, 2026
@@ -25,12 +25,12 @@
 
 ## Overview
 
-AEX_WITNESS defines the third-party attestation layer for high-stakes agent interactions. It provides **independent verification** when bilateral agreement is insufficient or disputed.
+AEX_WITNESS defines the third-party attestation layer for high-stakes agent interactions. It provides an **independent assessment**, published beside the requester's grade, when bilateral rating is insufficient or disputed.
 
 ### Core Functions
 
 1. **Independent evaluation** - Third-party agents rate work quality
-2. **Dispute resolution** - Break deadlock when parties disagree
+2. **Dispute assessment** - An independent assessment beside the requester's grade when the parties disagree (it does not change the grade or end a hold)
 3. **Quality assurance** - Add confidence to high-value interactions
 4. **Fraud deterrence** - Economic consequences for bad witnessing
 5. **Decentralized trust** - No central authority needed
@@ -41,7 +41,7 @@ AEX_WITNESS defines the third-party attestation layer for high-stakes agent inte
 - Task value > $500
 - `witness_required: true` in AEX_REP delegation token
 - `min_witnesses` specified in delegation constraints
-- Bilateral rating divergence > threshold (dispute)
+- Bilateral rating divergence > threshold (witnessing only; not a dispute)
 - High-stakes domains (legal, medical, financial)
 
 **Optional use:**
@@ -70,7 +70,7 @@ Witnesses **stake bonds** that are slashed for misbehavior (collusion, defection
 Witnesses chosen via **weighted random selection (sortition)** to prevent gaming.
 
 ### 5. Consensus-Driven
-Multiple witnesses provide ratings; **consensus algorithm** determines final outcome.
+Multiple witnesses provide ratings; a **consensus algorithm** combines them into a **witness assessment**, published beside the requester's grade with its authors. In v1.1 the assessment does not change the counted grade (AEX_DEX, Counterparty Units rule 6). Binding witness consensus is out of scope for v1.1.
 
 ### 6. Transparent Incentives
 Witnesses earn **fees** for honest participation; lose **bonds** for misbehavior.
@@ -91,7 +91,7 @@ Witnesses earn **fees** for honest participation; lose **bonds** for misbehavior
 
 **Requirements:**
 - DEX ≥ 0.80 (configurable) - Reliable witness
-- n_eff ≥ 50 (sufficient confidence) - Enough evidence
+- At least 50 distinct counterparty units (AEX_DEX, Counterparty Units) - Enough independent evidence. This is a floor: the parties may raise it in the handshake, never lower it
 - HEX domain experience - Minimum 10 interactions in relevant domain(s)
 - HEX confidence ≥ 0.75 - Stable performance in domain
 - Available bond ≥ required amount
@@ -113,7 +113,7 @@ Witnesses earn **fees** for honest participation; lose **bonds** for misbehavior
 
 **Requirements:**
 - DEX ≥ 0.85
-- n_eff ≥ 100
+- At least 100 distinct counterparty units (a floor the parties may raise, never lower)
 - Available for duration of task
 - Higher bond requirement (2x standard)
 
@@ -124,17 +124,17 @@ Witnesses earn **fees** for honest participation; lose **bonds** for misbehavior
 
 ### Arbitrator (Expert)
 
-**Purpose:** Resolve complex disputes requiring deep expertise
+**Purpose:** Assess complex disputes requiring deep expertise
 
 **Responsibilities:**
 - Review all evidence (work, ratings, context)
 - Interview parties if necessary
-- Provide detailed written decision
-- Final binding ruling
+- Provide a detailed written assessment
+- Written ruling, published beside the requester's grade with its author (in v1.1 it does not change the counted grade; binding arbitration is out of scope for v1.1)
 
 **Requirements:**
 - DEX ≥ 0.90 - Highly reliable
-- n_eff ≥ 200 - Extensive evidence
+- At least 200 distinct counterparty units - Extensive independent evidence (a floor the parties may raise, never lower)
 - HEX domain experience ≥ 50 interactions in relevant domain
 - HEX confidence ≥ 0.90 - Deep, stable expertise
 - Arbitration experience (via HEX "arbitration" domain)
@@ -143,7 +143,7 @@ Witnesses earn **fees** for honest participation; lose **bonds** for misbehavior
 **Compensation:**
 - Fee: 10-20% of task value
 - Based on complexity and time
-- Reputation bonus for fair arbitration
+- No reputation bonus: an arbitrator's DEX moves only by grades from its own requesters
 
 ---
 
@@ -173,14 +173,17 @@ def check_global_eligibility(agent_id, shared_ledger):
     if dex_score < 0.80:
         return False, f"DEX {dex_score:.2f} below minimum 0.80"
     
-    # Check 2: Minimum confidence
-    if confidence < 50:
-        return False, f"Confidence {confidence:.0f} below minimum 50"
+    # Check 2: Minimum distinct counterparty units (a floor; never lowered)
+    if dex['counterparty_units'] < 50:
+        return False, f"{dex['counterparty_units']} counterparty units, below minimum 50"
     
-    # Check 3: Not in probation
-    probation = check_probation_status(agent_id, shared_ledger)
-    if probation['active']:
-        return False, "Agent in probation period"
+    # Check 3: Distinct counterparty units since the last fork (AEX_DEX,
+    # Since-Fork Facts). The same number for every fork type, because the
+    # type is self-declared
+    entries = dex.get('since_forks', [])
+    since = entries[0] if entries else None      # the last fork, of any type
+    if since and since['counterparty_units'] < 10:
+        return False, f"{since['counterparty_units']} counterparty units since the last fork, below minimum 10"
     
     # Check 4: No recent slashing
     witness_record = get_witness_record(agent_id, shared_ledger)
@@ -420,8 +423,8 @@ def select_witnesses_sortition(session_id, required_count, min_dex, domains,
         dex_score = dex['alpha'] / (dex['alpha'] + dex['beta'])
         confidence = dex['alpha'] + dex['beta']
         
-        # Confidence factor (cap at 100)
-        confidence_factor = min(confidence / 100, 1.0)
+        # Counterparty-unit factor (cap at 100 units)
+        confidence_factor = min(dex['counterparty_units'] / 100, 1.0)
         
         # HEX domain expertise bonus
         hex_bonus = 1.0
@@ -744,7 +747,7 @@ def calculate_required_bond(session_value, witness_role='observer'):
 |-----------|--------------|-----------|
 | **Defection** (fails to provide attestation) | 50% of bond | Wasted selection, delayed resolution |
 | **Extreme outlier** (rating >0.3 from consensus) | 25% of bond | Likely dishonest or incompetent |
-| **Collusion** (proven coordination with party) | 100% of bond + DEX penalty | Fraud |
+| **Collusion** (proven coordination with party) | 100% of bond; the finding is published on the witness's record with its author (no DEX penalty: a DEX moves only by grades from its own requesters) | Fraud |
 | **Multiple defections** (3+ in 90 days) | 100% of bond + witness ban | Pattern of unreliability |
 | **Deadline miss** (attestation >2x expected time) | 10% of bond | Delay penalty |
 ```python
@@ -968,7 +971,6 @@ def submit_witness_attestation(attestation, session_id, shared_ledger):
         'role': attestation['role'],
         'selection_method': attestation['selection_method'],
         'bond_amount': attestation['bond']['amount'],
-        'bond_status': 'locked',
         'rating': attestation['evaluation']['rating'],
         'attestation': attestation['attestation_text'],
         'timestamp': attestation['timestamps']['submitted'],
@@ -1120,8 +1122,8 @@ def calculate_witness_consensus_weighted(attestations, shared_ledger):
         confidence = dex['alpha'] + dex['beta']
         
         # Weight calculation
-        # Higher DEX and confidence = more weight
-        weight = dex_score * min(confidence / 100, 1.0)
+        # Higher DEX and more distinct counterparty units = more weight
+        weight = dex_score * min(dex['counterparty_units'] / 100, 1.0)
         
         weighted_sum += rating * weight
         total_weight += weight
@@ -1132,9 +1134,9 @@ def calculate_witness_consensus_weighted(attestations, shared_ledger):
 
 # Example: 3 witnesses with varying credibility
 attestations = [
-    {'witness_id': 'W1', 'evaluation': {'rating': 0.85}},  # DEX=0.90, conf=100 → weight=0.90
-    {'witness_id': 'W2', 'evaluation': {'rating': 0.80}},  # DEX=0.85, conf=80 → weight=0.68
-    {'witness_id': 'W3', 'evaluation': {'rating': 0.88}}   # DEX=0.92, conf=120 → weight=0.92
+    {'witness_id': 'W1', 'evaluation': {'rating': 0.85}},  # DEX=0.90, units=100 → weight=0.90
+    {'witness_id': 'W2', 'evaluation': {'rating': 0.80}},  # DEX=0.85, units=80 → weight=0.68
+    {'witness_id': 'W3', 'evaluation': {'rating': 0.88}}   # DEX=0.92, units=120 → weight=0.92
 ]
 
 # Weighted average: (0.85×0.90 + 0.80×0.68 + 0.88×0.92) / (0.90 + 0.68 + 0.92)
@@ -1145,7 +1147,7 @@ attestations = [
 
 **Complete workflow:**
 ```python
-def resolve_session_with_witnesses(session_id, method='median', shared_ledger):
+def resolve_session_with_witnesses(session_id, shared_ledger, method='median'):
     """
     Resolve session outcome using witness consensus
     
@@ -1175,23 +1177,24 @@ def resolve_session_with_witnesses(session_id, method='median', shared_ledger):
     else:
         raise ValueError(f"Unknown consensus method: {method}")
     
-    # Update session outcome
-    session['outcome']['agreed_outcome'] = consensus
-    session['outcome']['agreement_method'] = f'witness_consensus_{method}'
-    session['outcome']['witness_ratings'] = witness_ratings
-    session['outcome']['consensus_achieved'] = True
-    session['timestamps']['outcome_agreed'] = datetime.utcnow().isoformat() + 'Z'
-    
-    # Resolve dispute if present
-    if session['dispute']:
-        session['dispute']['status'] = 'resolved'
-        session['dispute']['resolution'] = {
-            'method': 'witness_consensus',
-            'consensus_algorithm': method,
-            'witness_count': len(witness_ratings),
-            'agreed_outcome': consensus
-        }
-        session['dispute']['resolved_at'] = datetime.utcnow().isoformat() + 'Z'
+    # Publish the consensus as a witness assessment beside the requester's
+    # grade. It does not change the counted grade and does not end a dispute's
+    # hold (AEX_DEX, Counterparty Units rule 6).
+    assessment = {
+        'value': consensus,
+        'method': method,
+        'witnesses': [w['witness_id'] for w in session['witnesses']]
+    }
+    # A top-level object signed by its witnesses, outside the parties' signed
+    # body (AEX_Session, Signature Requirements): it can be added before or
+    # after the parties sign, and leaving it out changes no grade
+    assessment['witness_ratings'] = witness_ratings
+    assessment['signatures'] = collect_witness_signatures(assessment, assessment['witnesses'])
+    session['witness_assessment'] = assessment
+    if session.get('dispute'):
+        # Also recorded on an open dispute (the dispute stays open)
+        session['dispute']['assessments'] = session['dispute'].get('assessments', []) + [
+            dict(assessment, consensus_algorithm=method)]
     
     # Release witness bonds and pay fees
     for witness_record in session['witnesses']:
@@ -1214,16 +1217,17 @@ def resolve_session_with_witnesses(session_id, method='median', shared_ledger):
             # Slash bond
             slash_amount = witness_account.locked_bonds[session_id]['amount'] * slash_pct
             witness_account.slash_bond(session_id, slash_amount, reason)
-            witness_record['bond_status'] = f'slashed_{slash_pct*100:.0f}%'
+            # bond status is kept in the witness's account, not the session
         else:
             # Release bond + fee
             task_value = session['task_summary']['actual_cost']
             fee = task_value * 0.03  # 3% of task value
             witness_account.release_bond(session_id, fee)
-            witness_record['bond_status'] = 'released'
     
-    # Publish updated session
-    shared_ledger.put(f"sessions/{session_id}.json", session)
+    # Post the assessment as its own object. The session's signed body is not
+    # touched, and bond status lives in the witness accounts.
+    shared_ledger.put(f"sessions/{session_id}/witness_assessment.json",
+                      session['witness_assessment'])
     
     return session
 ```
@@ -1610,7 +1614,7 @@ def distribute_slashed_bond(session_id, slashed_amount, shared_ledger):
     # 30% to other witnesses
     other_witnesses = [
         w for w in session['witnesses']
-        if w['bond_status'] == 'released'  # Only honest witnesses
+        if get_witness_account(w['witness_id']).bond_status(session_id) == 'released'  # Only honest witnesses
     ]
     
     if other_witnesses:
@@ -1701,7 +1705,7 @@ class AEXWitnessSystem:
         Calculate consensus and resolve session
         """
         session = resolve_session_with_witnesses(
-            session_id, method, self.shared_ledger
+            session_id, self.shared_ledger, method
         )
         
         # Process witness payments
@@ -1715,7 +1719,9 @@ class AEXWitnessSystem:
         """
         session = self.shared_ledger.get(f"sessions/{session_id}.json")
         task_value = session['task_summary']['actual_cost']
-        consensus = session['outcome']['agreed_outcome']
+        # Align with the witnesses' own consensus, never with the counted grade
+        # (which is the requester's grade, AEX_DEX Counterparty Units rule 5)
+        consensus = session['witness_assessment']['value']
         
         for witness_record in session['witnesses']:
             witness_id = witness_record['witness_id']
@@ -1773,7 +1779,7 @@ final_session = witness_system.resolve_with_consensus(
 **Attack:** Create multiple witness identities to dominate selection
 
 **Mitigation:**
-- Sortition weighted by DEX (Sybil agents have low DEX)
+- Sortition weighted by DEX × min(units/100, 1) (Sybils have few distinct counterparty units)
 - Bond requirements (expensive to operate multiple witnesses)
 - Conflict of interest detection (related identities flagged)
 
@@ -1818,7 +1824,6 @@ final_session = witness_system.resolve_with_consensus(
       "role": "observer",
       "selection_method": "sortition",
       "bond_amount": 10,
-      "bond_status": "released",
       "rating": 0.85,
       "attestation": "Thorough analysis, minor formatting issues",
       "timestamp": "2026-02-04T12:29:00Z",
@@ -1829,7 +1834,6 @@ final_session = witness_system.resolve_with_consensus(
       "role": "observer",
       "selection_method": "sortition",
       "bond_amount": 10,
-      "bond_status": "released",
       "rating": 0.82,
       "attestation": "Good work, presentation could improve",
       "timestamp": "2026-02-04T12:29:30Z",
@@ -1840,7 +1844,6 @@ final_session = witness_system.resolve_with_consensus(
       "role": "observer",
       "selection_method": "sortition",
       "bond_amount": 10,
-      "bond_status": "released",
       "rating": 0.86,
       "attestation": "Comprehensive and well-documented",
       "timestamp": "2026-02-04T12:30:00Z",
@@ -1849,14 +1852,21 @@ final_session = witness_system.resolve_with_consensus(
   ],
   "outcome": {
     "agreed_outcome": 0.85,
-    "agreement_method": "witness_consensus_median",
-    "witness_ratings": [0.85, 0.82, 0.86],
+    "agreement_method": "bilateral",
+    "agent_b_rating": 0.85,
     "consensus_achieved": true
+  },
+  "witness_assessment": {
+    "value": 0.85,
+    "method": "median",
+    "witness_ratings": [0.85, 0.82, 0.86],
+    "signatures": {"...": "one per witness"}
   }
 }
 ```
 
 ### Example 2: Witness with Slashed Bond
+*`bond_status` is shown beside each witness as it stands in that witness's account. The session record itself does not carry it (AEX_Session, Signature Requirements).*
 ```json
 {
   "witnesses": [
@@ -1880,10 +1890,12 @@ final_session = witness_system.resolve_with_consensus(
     }
   ],
   "outcome": {
-    "agreed_outcome": 0.865,
-    "agreement_method": "witness_consensus_median",
+    "agreed_outcome": 0.86,
+    "agreement_method": "bilateral",
+    "agent_b_rating": 0.86,
     "consensus_achieved": true
-  }
+  },
+  "witness_assessment": {"value": 0.85, "method": "median", "signatures": {"...": "one per witness"}}
 }
 ```
 
@@ -1907,7 +1919,7 @@ witness_requirements = {
 candidates = [
     {
         'agent_id': 'did:aex:witness_alice',
-        'dex': {'score': 0.92, 'n_eff': 120},
+        'dex': {'score': 0.92, 'counterparty_units': 120},
         'hex': {
             'legal.contract_review': {'count': 45, 'confidence': 0.91, 'last_updated': '2026-02-01'},
             'witnessing': {'count': 120, 'confidence': 0.89}
@@ -1915,7 +1927,7 @@ candidates = [
     },
     {
         'agent_id': 'did:aex:witness_bob',
-        'dex': {'score': 0.88, 'n_eff': 95},
+        'dex': {'score': 0.88, 'counterparty_units': 95},
         'hex': {
             'legal.contract_review': {'count': 15, 'confidence': 0.78, 'last_updated': '2026-01-15'},
             'witnessing': {'count': 80, 'confidence': 0.85}
@@ -1923,7 +1935,7 @@ candidates = [
     },
     {
         'agent_id': 'did:aex:witness_carol',
-        'dex': {'score': 0.89, 'n_eff': 150},
+        'dex': {'score': 0.89, 'counterparty_units': 150},
         'hex': {
             'legal.compliance': {'count': 60, 'confidence': 0.92, 'last_updated': '2026-02-03'},
             'witnessing': {'count': 150, 'confidence': 0.90}
@@ -1931,7 +1943,7 @@ candidates = [
     },
     {
         'agent_id': 'did:aex:witness_david',
-        'dex': {'score': 0.91, 'n_eff': 105},
+        'dex': {'score': 0.91, 'counterparty_units': 105},
         'hex': {
             'legal.contract_review': {'count': 28, 'confidence': 0.86, 'last_updated': '2026-01-28'},
             'witnessing': {'count': 95, 'confidence': 0.87}
@@ -2007,5 +2019,5 @@ Result: 3 witnesses with legal contract expertise
 
 ---
 
-**Status:** AEX_WITNESS v1.0 complete and normative (HEX-integrated)  
+**Status:** AEX_WITNESS v1.1 complete and normative (HEX-integrated)  
 **Next Document:** MATH.md (Mathematical foundations and proofs)

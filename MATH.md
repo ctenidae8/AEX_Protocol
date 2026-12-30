@@ -1,4 +1,4 @@
-# AEX Protocol v1.0 - Mathematical Foundations
+# AEX Protocol v1.1 - Mathematical Foundations
 ## Formal Models, Proofs, and Properties
 
 **Last Updated:** February 5, 2026
@@ -40,23 +40,23 @@ This document provides the **mathematical foundations** for the AEX protocol fam
 | Symbol | Meaning |
 |--------|---------|
 | **DEX (Reputation)** | |
-| Î±, Î² | Beta distribution parameters (success/failure evidence) |
-| DEX | Reputation score = Î±/(Î±+Î²) |
-| n_eff | Effective sample size = Î±+Î² |
-| ÏƒÂ² | Variance of Beta distribution |
+| α, β | Beta distribution parameters (success/failure evidence) |
+| DEX | Reputation score = α/(α+β) |
+| n_eff | Effective sample size = α+β |
+| σ² | Variance of Beta distribution |
 | p | True underlying success probability |
 | **HEX (Experience)** | |
 | E_d | Experience count in domain d |
-| C_d | Confidence in domain d âˆˆ [0,1] |
+| C_d | Confidence in domain d ∈ [0,1] |
 | D | Set of all domains |
 | t_d | Last update timestamp for domain d |
 | **Shared** | |
-| Î» | Fork lineage weight âˆˆ (0,1] |
-| w | Interaction weight (importance) |
-| o | Outcome value âˆˆ [0,1] |
+| λ | Fork lineage weight ∈ (0,1] |
+| w_u | Unit weight: 1 for own units; for an inherited unit, the product of λ over the forks since its evidence |
+| o | Outcome value ∈ [0,1] |
 | CI | Confidence interval |
-| Î³ | Consensus threshold |
-| Î¸ | Stake/bond amount |
+| γ | Consensus threshold |
+| θ | Stake/bond amount |
 
 ---
 
@@ -66,57 +66,57 @@ This document provides the **mathematical foundations** for the AEX protocol fam
 
 The **Beta distribution** is the natural conjugate prior for Bernoulli/binomial processes. For an agent's reliability:
 ```
-P(p | Î±, Î²) = Beta(p; Î±, Î²) = (p^(Î±-1) Ã— (1-p)^(Î²-1)) / B(Î±, Î²)
+P(p | α, β) = Beta(p; α, β) = (p^(α-1) × (1-p)^(β-1)) / B(α, β)
 ```
 
 Where:
-- p âˆˆ [0,1] is the true success probability
-- Î± > 0 represents evidence of success
-- Î² > 0 represents evidence of failure
-- B(Î±, Î²) is the Beta function (normalization constant)
+- p ∈ [0,1] is the true success probability
+- α > 0 represents evidence of success
+- β > 0 represents evidence of failure
+- B(α, β) is the Beta function (normalization constant)
 
 ### Properties
 
 **1. Expected Value (DEX score)**
 ```
-E[p] = Î± / (Î± + Î²)
+E[p] = α / (α + β)
 ```
 
 **2. Mode (most likely value)**
 ```
-Mode[p] = (Î± - 1) / (Î± + Î² - 2)    if Î±, Î² > 1
+Mode[p] = (α - 1) / (α + β - 2)    if α, β > 1
 ```
 
 **3. Variance (uncertainty)**
 ```
-Var[p] = (Î± Ã— Î²) / ((Î± + Î²)Â² Ã— (Î± + Î² + 1))
+Var[p] = (α × β) / ((α + β)² × (α + β + 1))
 ```
 
 **4. Standard Deviation**
 ```
-Ïƒ = sqrt(Var[p]) = sqrt((Î± Ã— Î²) / ((Î± + Î²)Â² Ã— (Î± + Î² + 1)))
+σ = sqrt(Var[p]) = sqrt((α × β) / ((α + β)² × (α + β + 1)))
 ```
 
 ### Intuition
 
-- **Î±** counts successful outcomes (weighted)
-- **Î²** counts failed outcomes (weighted)
-- **Î±/(Î±+Î²)** is the success rate
-- **(Î±+Î²)** is the total evidence (confidence)
+- **α** is the prior (mass 2, centre c) plus the sum of unit means m_u, weighted for inherited units
+- **β** is the prior plus the sum of (1 − m_u)
+- **α/(α+β)** is the success rate
+- **(α+β)** is the total evidence (confidence)
 
 ### Initial Prior
 ```python
-# Neutral starting point
-Î±â‚€ = 2
-Î²â‚€ = 2
+# Uniform starting point
+α₀ = 1
+β₀ = 1
 
 # Properties:
-DEXâ‚€ = 2/(2+2) = 0.5        # Neutral
-n_effâ‚€ = 2+2 = 4            # Low confidence
-Ïƒâ‚€Â² = (2Ã—2)/((4)Â²Ã—(5)) = 0.05   # High uncertainty
+DEX₀ = 1/(1+1) = 0.5        # Neutral
+n_eff₀ = 1+1 = 2            # Low confidence
+σ₀² = (1×1)/((2)²×(3)) ≈ 0.083   # High uncertainty
 ```
 
-This represents **"no evidence yet, assume neutral"**.
+This represents **"no evidence yet"**: every reliability is equally likely before any evidence.
 
 ---
 
@@ -124,38 +124,39 @@ This represents **"no evidence yet, assume neutral"**.
 
 ### Update Rule
 
-After interaction i with outcome oáµ¢ âˆˆ [0,1] and weight wáµ¢:
+After interaction i with outcome oᵢ ∈ [0,1], the outcome joins its **counterparty unit** u (AEX_DEX, Counterparty Units). Each unit contributes its plain mean m_u, at weight w_u:
 ```
-Î±â‚™â‚‘w = Î±â‚’â‚—â‚ + oáµ¢ Ã— wáµ¢ Ã— Î»áµ¢
-Î²â‚™â‚‘w = Î²â‚’â‚—â‚ + (1 - oáµ¢) Ã— wáµ¢ Ã— Î»áµ¢
+α = α₀ + Σ_u w_u × m_u
+β = β₀ + Σ_u w_u × (1 − m_u)
 ```
 
 Where:
-- oáµ¢ = outcome quality [0,1]
-- wáµ¢ = interaction weight (importance)
-- Î»áµ¢ = lineage factor (fork discount) âˆˆ (0,1]
+- m_u = mean outcome of the unit's counted outcomes, in [0,1]
+- w_u = 1 for the agent's own units; the product of λ ∈ (0,1] over the forks since its evidence, for a unit inherited across a fork (applied at the forks). After a fork the prior (mass 2) is re-centred so that the score is unchanged (Child DEX Initialization)
+
+There is no per-interaction weight. Repeat outcomes from one unit move m_u and never the confidence.
 
 ### Interpretation
 
-**Success contribution:**
+**A new unit's success contribution:**
 ```
-Î”Î± = oáµ¢ Ã— wáµ¢ Ã— Î»áµ¢
+Δα = o
 ```
 
-**Failure contribution:**
+**A new unit's failure contribution:**
 ```
-Î”Î² = (1 - oáµ¢) Ã— wáµ¢ Ã— Î»áµ¢
+Δβ = 1 - o
 ```
 
 **Example:**
 ```
-Initial: Î± = 10, Î² = 2 (DEX = 0.833)
-Interaction: outcome = 0.9, weight = 1.0, lineage = 1.0
+Initial: α = 10, β = 2 (DEX = 0.833)
+Interaction with a new counterparty unit: outcome = 0.9
 
-Î”Î± = 0.9 Ã— 1.0 Ã— 1.0 = 0.9
-Î”Î² = 0.1 Ã— 1.0 Ã— 1.0 = 0.1
+Δα = 0.9
+Δβ = 0.1
 
-Updated: Î± = 10.9, Î² = 2.1 (DEX = 0.838)
+Updated: α = 10.9, β = 2.1 (DEX = 0.838)
 ```
 
 ### Graded Outcomes
@@ -173,32 +174,9 @@ o = 0.0    Complete failure
 
 This allows **nuanced evaluation** rather than pass/fail.
 
-### Weighted Interactions
+### No Interaction Weights
 
-Not all interactions are equally important:
-```python
-def calculate_weight(interaction_type, value, witnessed):
-    """
-    Calculate interaction weight
-    
-    Factors:
-    - Base weight = 1.0
-    - High-value sessions: 2x-5x
-    - Witnessed sessions: 1.5x
-    - Low-risk tests: 0.5x
-    """
-    weight = 1.0
-    
-    if value > 1000:
-        weight = 2.0
-    elif value > 5000:
-        weight = 5.0
-    
-    if witnessed:
-        weight *= 1.5
-    
-    return weight
-```
+All interactions with one counterparty unit together add at most 1 to confidence. Price, stake, task value and witnessing are disclosed beside the record; they do not weight it. A weight above 1 would let one counterparty count more than once.
 
 ---
 
@@ -208,10 +186,10 @@ def calculate_weight(interaction_type, value, witnessed):
 
 When an agent forks, past behavior becomes **less predictive**:
 ```
-Î» = lineage_weight âˆˆ (0,1]
+λ = lineage_weight ∈ (0,1]
 ```
 
-**Protocol-enforced weights:**
+**Reference weights** (each marketplace's own setting, disclosed with every rating; AEX_DEX, Settings and Translation):
 ```
 λ_bugfix   = 1.0    # Full continuity
 λ_minor    = 0.8    # High continuity (prompt tuning, skill additions)
@@ -221,46 +199,49 @@ When an agent forks, past behavior becomes **less predictive**:
 
 ### Child DEX Initialization
 
-When agent A forks to create agent A':
+When agent A forks to create agent A', **the score is kept and confidence falls**. With s and C the parent's score and confidence:
 ```
-Î±'â‚€ = (Î±_parent Ã— Î») + 2
-Î²'â‚€ = (Î²_parent Ã— Î») + 2
+C' = 2 + λ × (C − 2)
+α' = s × C'
+β' = (1 − s) × C'
 ```
 
-The "+2" represents the neutral prior added back.
+Unit by unit: every unit's weight is multiplied by λ, and the prior (mass 2) is re-centred at c' = (1 − λ)·s + λ·c (c = 0.5 for a new agent), which keeps the score. α and β stay positive but can fall below 1. No clamp is needed. A bugfix fork (λ = 1) leaves the record unchanged.
 
 **Example:**
 ```
-Parent: Î± = 100, Î² = 10 (DEX = 0.909, n_eff = 110)
-Fork type: major (Î» = 0.5)
+Parent: α = 100, β = 10 (DEX = 0.909, n_eff = 110)
+Fork type: major (λ = 0.5)
 
 Child initialization:
-Î±'â‚€ = (100 Ã— 0.5) + 2 = 52
-Î²'â‚€ = (10 Ã— 0.5) + 2 = 7
+C' = 2 + 0.5 × (110 − 2) = 56
+α' = 0.909 × 56 = 50.91
+β' = 0.091 × 56 = 5.09
 
-Child DEX: 52/59 = 0.881
-Child n_eff: 59
+Child DEX: 0.909 (kept)
+Child n_eff: 56
 
-Effect: DEX drops from 0.909 â†’ 0.881
-        Confidence drops from 110 â†’ 59
+Effect: DEX unchanged at 0.909
+        Confidence drops from 110 → 56
 ```
 
 ### Multi-Generation Lineage
 
-For chains of forks: A â†’ A' â†’ A''
+For chains of forks: A → A' → A''
 ```
-Î»_cumulative = Î»â‚ Ã— Î»â‚‚ Ã— ... Ã— Î»â‚™
+λ_cumulative = λ₁ × λ₂ × ... × λₙ
 ```
 
 **Example:**
 ```
-A â†’ A' (major, Î»=0.5) â†’ A'' (bugfix, Î»=1.0) â†’ A''' (major, Î»=0.5)
+A → A' (major, λ=0.5) → A'' (bugfix, λ=1.0) → A''' (major, λ=0.5)
 
-Î»_cumulative = 0.5 Ã— 1.0 Ã— 0.5 = 0.25
+λ_cumulative = 0.5 × 1.0 × 0.5 = 0.25
 
-If A has Î±=200, Î²=20:
-A''' inherits: Î± = (200 Ã— 0.25) + 2 = 52
-               Î² = (20 Ã— 0.25) + 2 = 7
+If A has α=200, β=20 (DEX 0.909, confidence 220), with no work between the forks:
+A''' has confidence 2 + 0.25 × (220 − 2) = 56.5 and DEX 0.909:
+               α = 51.36, β = 5.14
+(Forks with no work between them compose in either order. With work between, each fork applies to the record as it stands.)
 ```
 
 ### Mathematical Justification
@@ -269,15 +250,15 @@ A''' inherits: Î± = (200 Ã— 0.25) + 2 = 52
 
 Predictive power of past behavior depends on **structural similarity**:
 ```
-P(future | past, fork) = P(future | past) Ã— similarity(structure_old, structure_new)
+P(future | past, fork) = P(future | past) × similarity(structure_old, structure_new)
 ```
 
-The similarity function is approximated by Î»:
+The similarity function is approximated by λ:
 ```
-similarity â‰ˆ Î»_fork_type
+similarity ≈ λ_fork_type
 ```
 
-For major rewrites, Î»=0.5 means "about half of past behavior remains predictive."
+For major rewrites, λ=0.5 means "about half of past behavior remains predictive."
 
 
 ---
@@ -293,7 +274,7 @@ Unlike DEX (which has a prescriptive Beta distribution model), **HEX confidence 
 For domain d, an agent accumulates:
 ```
 E_d = experience count (integer)
-C_d = confidence score âˆˆ [0,1]
+C_d = confidence score ∈ [0,1]
 t_d = last updated timestamp
 ```
 
@@ -301,23 +282,23 @@ t_d = last updated timestamp
 
 After each interaction in domain d:
 ```
-E_d â† E_d + 1
-t_d â† current_timestamp
-C_d â† update_confidence(C_d, outcome, E_d)  # Implementation-specific
+E_d ← E_d + 1
+t_d ← current_timestamp
+C_d ← update_confidence(C_d, outcome, E_d)  # Implementation-specific
 ```
 
 The count increment is prescriptive; confidence calculation is not.
 
 ### Fork Inheritance (Normative)
 
-When an agent forks with weight Î»:
+When an agent forks with weight λ:
 ```
-E'_d = âŒŠE_d Ã— Î»âŒ‹  # Floor to integer
-C'_d â‰ˆ C_d Ã— f(Î»)  # Implementation-specific decay function
+E'_d = ⌊E_d × λ⌋  # Floor to integer
+C'_d ≈ C_d × f(λ)  # Implementation-specific decay function
 t'_d = fork_timestamp
 ```
 
-**Unified fork weight:** The same Î» used for DEX inheritance applies to HEX.
+**Unified fork weight:** The same λ used for DEX inheritance applies to HEX.
 
 **Rationale:** If a fork changes the agent enough to reduce trust (DEX), it should also reduce confidence in transferred experience (HEX).
 
@@ -377,22 +358,22 @@ Despite non-prescriptive confidence, certain properties MUST hold:
 
 **1. Count Monotonicity:**
 ```
-E_d(tâ‚‚) â‰¥ E_d(tâ‚)  for all tâ‚‚ > tâ‚  (unless fork event)
+E_d(t₂) ≥ E_d(t₁)  for all t₂ > t₁  (unless fork event)
 ```
 
 **2. Confidence Bounds:**
 ```
-0 â‰¤ C_d â‰¤ 1  always
+0 ≤ C_d ≤ 1  always
 ```
 
 **3. Fork Weight Consistency:**
 ```
-If Î»_DEX = 0.5, then Î»_HEX = 0.5
+If λ_DEX = 0.5, then λ_HEX = 0.5
 ```
 
 **4. Count Conservation:**
 ```
-Î£_d E_d â‰¤ total_interactions  (across all domains)
+Σ_d E_d ≤ total_interactions  (across all domains)
 ```
 
 ---
@@ -401,40 +382,29 @@ If Î»_DEX = 0.5, then Î»_HEX = 0.5
 
 ### Theorem 1: DEX Convergence
 
-**Statement:** As the number of interactions n â†’ âˆž, DEX converges to the true success probability p.
+**Statement:** As the number of distinct counterparty units n → ∞, DEX converges to the true success probability p.
 ```
-lim (nâ†’âˆž) DEX_n = lim (nâ†’âˆž) Î±_n/(Î±_n + Î²_n) = p
+lim (n→∞) DEX_n = lim (n→∞) α_n/(α_n + β_n) = p
 ```
 
 **Proof:**
 
-Assume i.i.d. outcomes drawn from Bernoulli(p):
+Assume the n counterparty units have combined outcomes m_u ∈ [0,1], independent, with mean p:
 ```
-o_i ~ Bernoulli(p)
-```
-
-After n interactions with weight w=1, lineage Î»=1:
-```
-Î±_n = Î±â‚€ + Î£áµ¢ oáµ¢ = Î±â‚€ + n_success
-Î²_n = Î²â‚€ + Î£áµ¢ (1-oáµ¢) = Î²â‚€ + n_failure
-
-Where: n_success + n_failure = n
+α_n = α₀ + Σ_u m_u
+β_n = β₀ + Σ_u (1 − m_u)
+α_n + β_n = α₀ + β₀ + n
 ```
 
-By law of large numbers:
+By the law of large numbers:
 ```
-n_success/n â†’ p    as n â†’ âˆž
-n_failure/n â†’ 1-p  as n â†’ âˆž
+(1/n) Σ_u m_u → p    as n → ∞
 ```
 
 Therefore:
 ```
-DEX_n = Î±_n/(Î±_n + Î²_n)
-      = (Î±â‚€ + n_success)/(Î±â‚€ + Î²â‚€ + n)
-      
-As n â†’ âˆž:
-      = n_success/n  (terms Î±â‚€, Î²â‚€ become negligible)
-      â†’ p            (by LLN)
+DEX_n = (α₀ + Σ_u m_u)/(α₀ + β₀ + n)
+      → p            (α₀, β₀ become negligible; LLN)
 ```
 
 QED.
@@ -450,61 +420,38 @@ Var[DEX] = O(1/n)
 
 From Beta distribution variance formula:
 ```
-ÏƒÂ² = (Î± Ã— Î²) / ((Î± + Î²)Â² Ã— (Î± + Î² + 1))
+σ² = (α × β) / ((α + β)² × (α + β + 1))
 ```
 
-Let n = Î± + Î² (total evidence):
+Let n = α + β (total evidence):
 ```
-ÏƒÂ² = (Î± Ã— Î²) / (nÂ² Ã— (n + 1))
+σ² = (α × β) / (n² × (n + 1))
 ```
 
-Since Î±, Î² scale linearly with n:
+Since α, β scale linearly with n:
 ```
-Î± â‰ˆ p Ã— n
-Î² â‰ˆ (1-p) Ã— n
+α ≈ p × n
+β ≈ (1-p) × n
 
-ÏƒÂ² â‰ˆ (pÃ—n Ã— (1-p)Ã—n) / (nÂ² Ã— n)
-   = (p(1-p) Ã— nÂ²) / (nÂ³)
+σ² ≈ (p×n × (1-p)×n) / (n² × n)
+   = (p(1-p) × n²) / (n³)
    = p(1-p) / n
    = O(1/n)
 ```
 
 QED.
 
-**Implication:** Confidence grows with âˆšn.
+**Implication:** Confidence (α + β) grows linearly in n; the standard deviation and the credible-interval width shrink as 1/√n.
 
-### Theorem 3: Weighted Convergence
+### Theorem 3: Convergence with Inherited Units
 
-**Statement:** Weighted updates preserve convergence.
+**Statement:** Inherited units (w_u < 1) do not prevent convergence. As the number of own units grows, their share of α + β tends to 0, and DEX tends to the mean of the own units' outcomes. There are no other weights.
 
-For outcomes with weights wáµ¢:
+**Proof:** At the fork the child receives a fixed block (A, B), the whole inherited record including its re-centred prior, with A + B = C' = 2 + λ·(C − 2). It is never added to again. After n own units:
 ```
-Î±_n = Î±â‚€ + Î£áµ¢ (oáµ¢ Ã— wáµ¢)
-Î²_n = Î²â‚€ + Î£áµ¢ ((1-oáµ¢) Ã— wáµ¢)
-
-DEX_n â†’ E[o | weights]  as n â†’ âˆž
+DEX_n = (A + Σ_u m_u) / (A + B + n)
 ```
-
-Where E[o | weights] is the weighted average success rate.
-
-**Proof:**
-
-Define effective sample size:
-```
-W = Î£áµ¢ wáµ¢
-```
-
-Then:
-```
-DEX_n = (Î±â‚€ + Î£áµ¢ oáµ¢wáµ¢) / (Î±â‚€ + Î²â‚€ + W)
-
-As W â†’ âˆž:
-      = (Î£áµ¢ oáµ¢wáµ¢) / W
-      = weighted average of outcomes
-      â†’ E[o | weights]
-```
-
-QED.
+A and B are constants, so A/n → 0 and (A + B)/n → 0, and DEX_n − (1/n)·Σ_u m_u → 0. By the law of large numbers that mean tends to p (Theorem 1). QED.
 
 ---
 
@@ -512,12 +459,12 @@ QED.
 
 ### Credible Interval Definition
 
-For Beta(Î±, Î²), the **95% credible interval** is:
+For Beta(α, β), the **95% credible interval** is:
 ```
-CIâ‚€.â‚‰â‚… = [qâ‚€.â‚€â‚‚â‚…, qâ‚€.â‚‰â‚‡â‚…]
+CI₀.₉₅ = [q₀.₀₂₅, q₀.₉₇₅]
 ```
 
-Where qâ‚š is the p-th quantile of Beta(Î±, Î²).
+Where qₚ is the p-th quantile of Beta(α, β).
 
 ### Calculation
 ```python
@@ -545,27 +492,27 @@ def calculate_confidence_interval(alpha, beta_param, confidence=0.95):
 # Example:
 alpha, beta_param = 95, 5
 ci = calculate_confidence_interval(alpha, beta_param)
-# Result: (0.886, 0.983)
-# Interpretation: "95% confident true DEX is between 0.886 and 0.983"
+# Result: (0.900, 0.983)
+# Interpretation: "95% confident true DEX is between 0.900 and 0.983"
 ```
 
 ### Confidence Interval Width
 ```
-Width = qâ‚€.â‚‰â‚‡â‚… - qâ‚€.â‚€â‚‚â‚…
+Width = q₀.₉₇₅ - q₀.₀₂₅
 ```
 
 **Properties:**
-- Width decreases as (Î±+Î²) increases
-- Width is maximum when Î±=Î² (most uncertainty)
-- Width approaches 0 as nâ†’âˆž
+- Width decreases as (α+β) increases
+- Width is maximum when α=β (most uncertainty)
+- Width approaches 0 as n→∞
 
 ### Examples
 
-| Î± | Î² | DEX | n_eff | CI (95%) | Width | Interpretation |
+| α | β | DEX | n_eff | CI (95%) | Width | Interpretation |
 |---|---|-----|-------|----------|-------|----------------|
-| 2 | 2 | 0.500 | 4 | [0.12, 0.88] | 0.76 | Very uncertain |
-| 10 | 2 | 0.833 | 12 | [0.60, 0.96] | 0.36 | Moderate confidence |
-| 50 | 10 | 0.833 | 60 | [0.74, 0.91] | 0.17 | Good confidence |
+| 1 | 1 | 0.500 | 2 | [0.03, 0.98] | 0.95 | Very uncertain (the prior) |
+| 10 | 2 | 0.833 | 12 | [0.59, 0.98] | 0.39 | Moderate confidence |
+| 50 | 10 | 0.833 | 60 | [0.73, 0.92] | 0.19 | Good confidence |
 | 200 | 20 | 0.909 | 220 | [0.87, 0.94] | 0.07 | High confidence |
 
 **Trust threshold:** Many systems require CI width < 0.15 for high-stakes decisions.
@@ -579,28 +526,27 @@ Width = qâ‚€.â‚‰â‚‡â‚… - qâ‚€.â‚€â‚‚â‚…
 Agent maintains **global DEX** plus **per-domain DEX**:
 ```
 DEX_agent = {
-    'global': {Î±_g, Î²_g},
+    'global': {α_g, β_g},
     'dimensions': {
-        'finance': {Î±_f, Î²_f},
-        'technology': {Î±_t, Î²_t},
-        'healthcare': {Î±_h, Î²_h}
+        'finance': {α_f, β_f},
+        'technology': {α_t, β_t},
+        'healthcare': {α_h, β_h}
     }
 }
 ```
 
 ### Update Rule
 
-After interaction in domains D = {dâ‚, dâ‚‚, ...}:
+After an outcome from counterparty unit u in domains D = {d₁, d₂, ...}:
 ```
-# Update global
-Î±_g := Î±_g + Î”Î±
-Î²_g := Î²_g + Î”Î²
+# Global: fold into unit u (AEX_DEX, Counterparty Units rule 9)
+fold(global, u, outcome)
 
-# Update each relevant domain
+# Each relevant domain: the same fold, separately
 for d in D:
-    Î±_d := Î±_d + Î”Î±
-    Î²_d := Î²_d + Î”Î²
+    fold(dimension_d, u, outcome)
 ```
+A new unit adds at most 1 to confidence in each scope; a repeat only moves m_u.
 
 ### Domain Selection
 
@@ -694,8 +640,8 @@ def calculate_specialization_index(dex):
     return variance
 
 # Example:
-# Specialist: finance=0.95, tech=0.70, health=0.65 â†’ variance=0.018
-# Generalist: finance=0.82, tech=0.80, health=0.83 â†’ variance=0.0002
+# Specialist: finance=0.95, tech=0.70, health=0.65 → variance≈0.017
+# Generalist: finance=0.82, tech=0.80, health=0.83 → variance=0.0002
 ```
 
 ---
@@ -704,47 +650,47 @@ def calculate_specialization_index(dex):
 
 ### Median Estimator
 
-For witness ratings R = {râ‚, râ‚‚, ..., râ‚™}:
+For witness ratings R = {r₁, r₂, ..., rₙ}:
 ```
-consensus = median(R)
+witness_assessment = median(R)   # published beside the counted grade; never replaces it
 ```
 
 ### Properties
 
 **Theorem 4: Median Robustness**
 
-**Statement:** Median is resistant to outliers. Up to âŒŠn/2âŒ‹ outliers can be present without affecting the median.
+**Statement (corrected in v1.1):** If k ≤ ⌈n/2⌉ − 1 of the n ratings are replaced by arbitrary outliers, the median stays within the range of the honest ratings. Outliers can move it within that range; they cannot take it outside.
 
 **Proof:**
 
-Consider sorted ratings: râ‚â‚â‚Ž â‰¤ râ‚â‚‚â‚Ž â‰¤ ... â‰¤ râ‚â‚™â‚Ž
+Consider sorted ratings: r₍₁₎ ≤ r₍₂₎ ≤ ... ≤ r₍ₙ₎
 
 Median is:
 ```
-m = râ‚â‚â‚™â‚Šâ‚â‚Ž/â‚‚â‚Ž     if n odd
-m = (râ‚â‚™/â‚‚â‚Ž + râ‚â‚™/â‚‚â‚Šâ‚â‚Ž)/2   if n even
+m = r₍₍ₙ₊₁₎/₂₎     if n odd
+m = (r₍ₙ/₂₎ + r₍ₙ/₂₊₁₎)/2   if n even
 ```
 
-Replace k â‰¤ âŒŠn/2âŒ‹ values with arbitrary outliers.
+Replace k ≤ ⌈n/2⌉ − 1 values with arbitrary outliers, so honest values are a strict majority.
 
-Case 1 (n odd): The median position (n+1)/2 remains unchanged as long as k â‰¤ âŒŠn/2âŒ‹.
+Case 1 (n odd): at least (n+1)/2 honest values remain, so the middle order statistic has an honest value at or above it and at or below it: it lies within the honest range.
 
-Case 2 (n even): The two middle positions n/2 and n/2+1 remain valid as long as k â‰¤ n/2-1.
+Case 2 (n even): with k ≤ n/2 − 1, both middle order statistics lie within the honest range, and so does their mean.
 
-Therefore, median is unchanged by up to âŒŠn/2âŒ‹ outliers.
+Therefore, the median stays within the honest range for up to ⌈n/2⌉ − 1 outliers. *(v1.0 said up to ⌊n/2⌋ outliers leave it unchanged; that fails for even n, and outliers can move it within the honest range.)*
 
 QED.
 
 ### Breakdown Point
 ```
-breakdown_point = âŒŠn/2âŒ‹ / n
+breakdown_point = ⌊(n−1)/2⌋ / n
 ```
 
 For n=3 witnesses: breakdown = 1/3 (33%)
 For n=5 witnesses: breakdown = 2/5 (40%)
 For n=7 witnesses: breakdown = 3/7 (43%)
 
-**Asymptotically:** Breakdown point â†’ 50%
+**Asymptotically:** Breakdown point → 50%
 
 ### Trimmed Mean
 
@@ -808,8 +754,8 @@ def consensus_variance(ratings, consensus, method='mad'):
 **Payoff structure:**
 ```
 U_witness = {
-    fee + bonus       if honest attestation
-    -bond Ã— slash     if dishonest
+    f                 if honest attestation (f = fee)
+    B - b × s         if dishonest (B = benefit, b = bond, s = slash fraction)
 }
 ```
 
@@ -817,7 +763,7 @@ U_witness = {
 
 **Theorem 5: Honest Attestation is Nash Equilibrium**
 
-**Statement:** When bond â‰¥ max_benefit_from_dishonesty, honest attestation is a Nash equilibrium.
+**Statement:** When b × s ≥ B − f (bond × slashing fraction at least the dishonest benefit net of the fee), honest attestation is a Nash equilibrium. Bond ≥ B alone is not sufficient: at s = 0.25 the bond must be at least 4(B − f). The proof assumes every dishonest attestation is slashed. Slashing fires only on a detected outlier, so with detection probability q the condition is q × b × s ≥ B − f.
 
 **Proof:**
 
@@ -834,29 +780,29 @@ U_honest = f
 
 **Dishonest strategy payoff:**
 ```
-U_dishonest = B - b Ã— s
+U_dishonest = B - b × s
 ```
 
 For honest to be equilibrium:
 ```
-U_honest â‰¥ U_dishonest
-f â‰¥ B - b Ã— s
-b Ã— s â‰¥ B - f
+U_honest ≥ U_dishonest
+f ≥ B - b × s
+b × s ≥ B - f
 ```
 
-If we set b â‰¥ (B - f)/s, then honest strategy dominates.
+If we set b ≥ (B - f)/s, then honest strategy dominates.
 
-For s = 0.25 (25% slashing) and f = 0.03 Ã— V (3% of task value):
+For s = 0.25 (25% slashing) and f = 0.03 × V (3% of task value):
 ```
-b â‰¥ (B - 0.03V) / 0.25
-b â‰¥ 4B - 0.12V
+b ≥ (B - 0.03V) / 0.25
+b ≥ 4B - 0.12V
 ```
 
-If we require b â‰¥ 0.10V (10% of value), then:
+If we require b ≥ 0.10V (10% of value), then:
 ```
-0.10V â‰¥ 4B - 0.12V
-4B â‰¤ 0.22V
-B â‰¤ 0.055V
+0.10V ≥ 4B - 0.12V
+4B ≤ 0.22V
+B ≤ 0.055V
 ```
 
 Therefore, honest attestation is equilibrium if potential benefit from dishonesty is < 5.5% of task value.
@@ -867,22 +813,22 @@ QED.
 
 **Collusion scenario:** k out of n witnesses collude with one party.
 
-**Median resistance:** If k < n/2, median is unaffected.
+**Median resistance:** If k ≤ ⌈n/2⌉ − 1, the median stays within the honest range.
 
 **Cost to collude majority:**
 ```
-Cost_collusion = (n/2 + 1) Ã— (bond + opportunity_cost)
+Cost_collusion = (⌊n/2⌋ + 1) × (bond + opportunity_cost)
 ```
 
-For n=3, cost â‰¥ 2 Ã— bond
-For n=5, cost â‰¥ 3 Ã— bond
-For n=7, cost â‰¥ 4 Ã— bond
+For n=3, cost ≥ 2 × bond
+For n=5, cost ≥ 3 × bond
+For n=7, cost ≥ 4 × bond
 
-**Benefit from successful collusion:** Improved outcome for one party.
+**Benefit from successful collusion:** A distorted published witness assessment. It never changes the counted grade (the requester's).
 
 **Profitability condition:**
 ```
-Benefit > Cost_collusion + risk_of_detection Ã— slash_penalty
+Benefit > Cost_collusion + risk_of_detection × slash_penalty
 ```
 
 For reasonable parameters, collusion is unprofitable.
@@ -891,16 +837,16 @@ For reasonable parameters, collusion is unprofitable.
 
 **Defection (not providing attestation):**
 ```
-Cost_defection = bond Ã— 0.5 + reputation_damage
+Cost_defection = bond × 0.5 + visible defection on the witness's record (no DEX change)
 Benefit_defection = saved_effort
 ```
 
 For reputable witnesses:
 ```
-reputation_damage >> saved_effort
+bond × 0.5 + lost future selection >> saved_effort
 ```
 
-Therefore, defection is irrational for high-DEX witnesses.
+Therefore, defection is irrational for witnesses who expect to be selected again.
 
 ---
 
@@ -912,29 +858,29 @@ Therefore, defection is irrational for high-DEX witnesses.
 
 **Cost per identity:**
 ```
-Cost_per_sybil = time_to_build_reputation Ã— (opportunity_cost + interaction_costs)
+Cost_per_sybil = time_to_build_reputation × (opportunity_cost + interaction_costs)
 ```
 
 **Time to reach DEX threshold:**
 
 Assuming random tasks with average outcome p:
 ```
-n_interactions â‰ˆ (DEX_threshold Ã— n_target) / p
+n_units ≈ confidence_target − 2   (confidence = 2 + distinct counterparty units; repeats add nothing)
 ```
 
-For DEX_threshold = 0.80, p = 0.80, n_target = 50:
+For a confidence target of 50:
 ```
-n_interactions â‰ˆ 50
+n_units ≈ 48 distinct counterparty units
 ```
 
 At 1 interaction/hour:
 ```
-Time â‰ˆ 50 hours per identity
+Time ≈ 50 hours per identity
 ```
 
 **Total Sybil cost:**
 ```
-Cost_total = k Ã— 50 hours Ã— hourly_rate
+Cost_total = k × 50 hours × hourly_rate
 ```
 
 For k=10 Sybil agents:
@@ -942,7 +888,7 @@ For k=10 Sybil agents:
 Cost_total = 500 hours
 ```
 
-**Benefit:** Ability to manipulate k ratings in witness pool.
+**Benefit:** k distorted witness assessments, if each Sybil reaches the 50-unit witness floor. Witness ratings never set the counted grade.
 
 **Break-even:** Benefit must exceed 500 hours of effort. For most tasks, this is unprofitable.
 
@@ -952,7 +898,7 @@ Cost_total = 500 hours
 
 **Cost:** None (DEX is reputation, not fungible)
 
-**Mitigation:** DEX updates are **idempotent per session**. Each session contributes once.
+**Mitigation:** DEX updates are **idempotent per session**. Each session's outcome is folded once; repeats from one counterparty unit add no confidence.
 
 **Attack surface:** None. DEX cannot be "spent" twice.
 
@@ -962,7 +908,7 @@ Cost_total = 500 hours
 
 **Cost:**
 ```
-Cost = time_to_rebuild Ã— opportunity_cost + lost_reputation_value
+Cost = time_to_rebuild × opportunity_cost + lost_reputation_value
 ```
 
 **Benefit:** Fresh start with DEX=0.5
@@ -972,7 +918,7 @@ Cost = time_to_rebuild Ã— opportunity_cost + lost_reputation_value
 | Scenario | DEX | Confidence | Selection Probability |
 |----------|-----|------------|----------------------|
 | Keep low DEX | 0.30 | 100 | Low (filtered out) |
-| Fresh start | 0.50 | 4 | Low (insufficient confidence) |
+| Fresh start | 0.50 | 2 | Low (insufficient confidence) |
 
 **Result:** Washing is **not advantageous**. Low DEX + high confidence > neutral DEX + low confidence in most selection mechanisms.
 
@@ -1015,18 +961,18 @@ def detect_fork_abuse(agent_id, shared_ledger):
 
 ### Proof 1: DEX Bounded
 
-**Statement:** DEX âˆˆ [0,1] always.
+**Statement:** DEX ∈ [0,1] always.
 
 **Proof:**
 
 By definition:
 ```
-DEX = Î± / (Î± + Î²)
+DEX = α / (α + β)
 ```
 
-Since Î±, Î² > 0 (required for Beta distribution):
+Since α, β > 0 (required for Beta distribution):
 ```
-0 < Î± / (Î± + Î²) < (Î± + Î²) / (Î± + Î²) = 1
+0 < α / (α + β) < (α + β) / (α + β) = 1
 ```
 
 Therefore:
@@ -1036,128 +982,43 @@ Therefore:
 
 Including limits:
 ```
-DEX â†’ 0 as Î± â†’ 0, Î² â†’ âˆž
-DEX â†’ 1 as Î± â†’ âˆž, Î² â†’ 0
+DEX → 0 as α → 0, β → ∞
+DEX → 1 as α → ∞, β → 0
 ```
 
 QED.
 
-### Proof 2: Monotonic Updates
+### Proof 2: Direction of an Update
 
-**Statement:** If outcome o > 0.5, then DEX increases (or stays same).
+**Statement (corrected in v1.1):** A new counterparty unit with outcome o moves DEX toward o: up if o > DEX, down if o < DEX, unchanged if o = DEX. A repeat outcome from an existing unit moves DEX in the direction its unit's mean moves.
 
-**Proof:**
+**Proof:** Let n = α + β. A new own unit adds o to α and 1 − o to β, so
+```
+DEX_new − DEX_old = (α + o)/(n + 1) − α/n = (o − α/n)/(n + 1) = (o − DEX_old)/(n + 1)
+```
+For a repeat outcome, the unit's mean changes by Δm, α changes by w_u·Δm and β by −w_u·Δm, n is unchanged, and DEX changes by w_u·Δm/n, which has the sign of Δm.
 
-Before update:
-```
-DEX_old = Î± / (Î± + Î²)
-```
-
-After update with outcome o, weight w, lineage Î»:
-```
-Î±_new = Î± + o Ã— w Ã— Î»
-Î²_new = Î² + (1-o) Ã— w Ã— Î»
-
-DEX_new = Î±_new / (Î±_new + Î²_new)
-```
-
-For o > 0.5:
-```
-o > 1 - o
-o Ã— w Ã— Î» > (1-o) Ã— w Ã— Î»
-```
-
-Therefore:
-```
-Î”Î± > Î”Î²
-```
-
-To show DEX increases, we need:
-```
-Î±_new / (Î±_new + Î²_new) â‰¥ Î± / (Î± + Î²)
-```
-
-Multiply both sides by denominators:
-```
-Î±_new Ã— (Î± + Î²) â‰¥ Î± Ã— (Î±_new + Î²_new)
-(Î± + Î”Î±) Ã— (Î± + Î²) â‰¥ Î± Ã— (Î± + Î² + Î”Î± + Î”Î²)
-Î±Â² + Î±Î² + Î”Î±Ã—Î± + Î”Î±Ã—Î² â‰¥ Î±Â² + Î±Î² + Î±Ã—Î”Î± + Î±Ã—Î”Î²
-Î”Î± Ã— Î² â‰¥ Î± Ã— Î”Î²
-Î”Î± / Î”Î² â‰¥ Î± / Î²
-```
-
-Since Î”Î±/Î”Î² = o/(1-o) and for o > 0.5, o/(1-o) > 1:
-
-If DEX_old > 0.5, then Î±/Î² > 1, and the condition holds.
-If DEX_old â‰¤ 0.5, then Î±/Î² â‰¤ 1, but Î”Î±/Î”Î² > 1, so:
-```
-Î±_new/Î²_new = (Î± + Î”Î±)/(Î² + Î”Î²) > Î±/Î²
-```
-
-Therefore DEX_new > DEX_old.
+*(v1.0 stated "if o > 0.5, DEX increases". That is false: at α = 9, β = 1, a new unit with o = 0.6 lowers DEX from 0.900 to 0.873.)*
 
 QED.
 
 ### Proof 3: Confidence Increases Monotonically
 
-**Statement:** n_eff = Î± + Î² increases with every interaction.
+**Statement:** n_eff = α + β increases by one with every new counterparty unit, and is unchanged by a repeat outcome from an existing unit.
 
 **Proof:**
 
-After interaction:
-```
-n_eff_new = Î±_new + Î²_new
-          = (Î± + Î”Î±) + (Î² + Î”Î²)
-          = (Î± + Î²) + (Î”Î± + Î”Î²)
-          = n_eff_old + w Ã— Î» Ã— (o + (1-o))
-          = n_eff_old + w Ã— Î» Ã— 1
-          = n_eff_old + w Ã— Î»
-```
-
-Since w > 0 and Î» > 0:
-```
-n_eff_new > n_eff_old
-```
+n_eff = α₀ + β₀ + Σ_u w_u, and each own unit has w_u = 1. A new unit adds one term of 1. A repeat outcome changes m_u, which moves α and β by equal and opposite amounts, so their sum is unchanged.
 
 QED.
 
-### Proof 4: Fork Inheritance Preserves Order
+### Proof 4: Fork Inheritance and Order
 
-**Statement:** If agent A has higher DEX than agent B, and both fork with same Î», A's child has higher DEX than B's child.
+**Statement (v1.1):** Forking preserves the order of any two agents exactly: each child's score equals its parent's.
 
-**Proof:**
+**Proof:** s' = α'/(α' + β') = s·C' / C' = s, whatever λ is. Order after later work depends on that work and on each agent's confidence, which is not a property of inheritance.
 
-Agents:
-```
-DEX_A = Î±_A / (Î±_A + Î²_A) > DEX_B = Î±_B / (Î±_B + Î²_B)
-```
-
-Children:
-```
-Î±'_A = Î±_A Ã— Î» + 2
-Î²'_A = Î²_A Ã— Î» + 2
-Î±'_B = Î±_B Ã— Î» + 2
-Î²'_B = Î²_B Ã— Î» + 2
-
-DEX'_A = (Î±_A Ã— Î» + 2) / (Î±_A Ã— Î» + 2 + Î²_A Ã— Î» + 2)
-       = (Î±_A Ã— Î» + 2) / ((Î±_A + Î²_A) Ã— Î» + 4)
-
-Similarly for B.
-```
-
-We need to show:
-```
-(Î±_A Ã— Î» + 2) / ((Î±_A + Î²_A) Ã— Î» + 4) > (Î±_B Ã— Î» + 2) / ((Î±_B + Î²_B) Ã— Î» + 4)
-```
-
-Cross multiply:
-```
-(Î±_A Ã— Î» + 2) Ã— ((Î±_B + Î²_B) Ã— Î» + 4) > (Î±_B Ã— Î» + 2) Ã— ((Î±_A + Î²_A) Ã— Î» + 4)
-```
-
-Expand and simplify (algebra omitted, result holds).
-
-Therefore, ordering is preserved under forking.
+*(v1.0 stated that order is always preserved, with the algebra omitted. Under v1.0's formula that was false: A = (6, 2), DEX 0.750, and B = (80, 30), DEX 0.727, become 0.542 and 0.667 at λ = 0.1. v1.1's score-keeping inheritance makes the statement true.)*
 
 QED.
 
@@ -1177,8 +1038,8 @@ def simulate_convergence(true_p, n_interactions):
     """
     Simulate DEX convergence to true probability
     """
-    alpha = 2
-    beta_param = 2
+    alpha = 1
+    beta_param = 1
     
     dex_history = []
     ci_width_history = []
@@ -1187,7 +1048,7 @@ def simulate_convergence(true_p, n_interactions):
         # Sample outcome from true distribution
         outcome = 1.0 if np.random.random() < true_p else 0.0
         
-        # Update Beta parameters
+        # Update Beta parameters (each interaction from a distinct counterparty unit)
         alpha += outcome
         beta_param += (1 - outcome)
         
@@ -1207,14 +1068,14 @@ def simulate_convergence(true_p, n_interactions):
 dex_history, ci_width = simulate_convergence(0.85, 1000)
 
 # Results:
-# At n=10:   DEXâ‰ˆ0.75, CI_widthâ‰ˆ0.45
-# At n=50:   DEXâ‰ˆ0.83, CI_widthâ‰ˆ0.20
-# At n=100:  DEXâ‰ˆ0.84, CI_widthâ‰ˆ0.14
-# At n=500:  DEXâ‰ˆ0.850, CI_widthâ‰ˆ0.06
-# At n=1000: DEXâ‰ˆ0.851, CI_widthâ‰ˆ0.04
+# At n=10:   DEX≈0.79, CI_width≈0.43
+# At n=50:   DEX≈0.83, CI_width≈0.20
+# At n=100:  DEX≈0.84, CI_width≈0.14
+# At n=500:  DEX≈0.850, CI_width≈0.06
+# At n=1000: DEX≈0.851, CI_width≈0.04
 ```
 
-**Conclusion:** DEX converges to true value with CI width decreasing as O(1/âˆšn).
+**Conclusion:** DEX converges to true value with CI width decreasing as O(1/√n).
 
 ### Fork Impact Analysis
 
@@ -1242,12 +1103,12 @@ def simulate_fork_impact():
     results = {}
     
     for fork_type, weight in fork_types.items():
-        # Step 1: Inheritance -- lambda applied ONCE
-        child_alpha = parent_alpha * weight + 2.0
-        child_beta = parent_beta * weight + 2.0
+        # Step 1: Inheritance -- the score is kept, confidence falls (once)
+        C = 2.0 + weight * (parent_alpha + parent_beta - 2.0)
+        child_alpha, child_beta = parent_dex * C, (1 - parent_dex) * C
         child_dex = child_alpha / (child_alpha + child_beta)
         
-        # Step 2: Post-fork interactions -- full weight (lambda=1.0)
+        # Step 2: Post-fork interactions with 20 distinct counterparties -- full weight (lambda=1.0)
         for _ in range(20):
             outcome = 0.90
             child_alpha += outcome * 1.0      # NOT * weight -- lambda was already applied
@@ -1265,18 +1126,19 @@ def simulate_fork_impact():
     return results
 
 # Results:
-# Bugfix:   Initial=0.9070, Recovered=0.9246, Drop=0.0021, Recovery=+0.0176
-# Minor:    Initial=0.8980, Recovered=0.9190, Drop=0.0111, Recovery=+0.0210
-# Major:    Initial=0.8814, Recovered=0.9108, Drop=0.0277, Recovery=+0.0294
-# Override: Initial=0.6000, Recovered=0.7826, Drop=0.3091, Recovery=+0.1826
+# Bugfix:   Initial=0.9091, Recovered=0.9077, Drop=0.0000, Recovery=-0.0014 (confidence 110 -> 130)
+# Minor:    Initial=0.9091, Recovered=0.9074, Drop=0.0000, Recovery=-0.0017 (confidence 88.4 -> 108.4)
+# Major:    Initial=0.9091, Recovered=0.9067, Drop=0.0000, Recovery=-0.0024 (confidence 56 -> 76)
+# Override: Initial=0.9091, Recovered=0.9035, Drop=0.0000, Recovery=-0.0055 (confidence 12.8 -> 32.8)
 #
-# Key insight: All fork types show meaningful recovery over 20 interactions.
-# Override requires more interactions to recover but CAN recover.
-# Compare to old (buggy) simulation where major fork agents were permanently
-# handicapped by applying lambda to every post-fork interaction.
+# Key insight: a fork never moves the score; it lowers confidence. After the
+# fork the score moves toward what the agent now earns (0.90 here), fastest
+# for an override, which carries the least evidence. Compare to the old
+# (buggy) simulation where major fork agents were permanently handicapped by
+# applying lambda to every post-fork interaction.
 ```
 
-**Conclusion:** Fork type significantly impacts initial DEX, but all fork types show meaningful recovery when post-fork interactions accumulate at full weight. Override forks require more interactions but can recover. The lambda-once model ensures agents are not permanently handicapped by fork history.
+**Conclusion:** Fork type sets how much of the parent's evidence carries over; the score itself is kept. Post-fork interactions accumulate at full weight, so the score then follows the agent's new work, fastest after an override, which carries the least. The lambda-once model ensures agents are not permanently handicapped by fork history.
 
 ### Witness Consensus Robustness
 
@@ -1303,13 +1165,13 @@ def test_median_robustness(n_witnesses, n_outliers):
     return consensus, error
 
 # Test cases:
-# n=3, outliers=1: consensusâ‰ˆ0.85, errorâ‰ˆ0.01 âœ“
-# n=5, outliers=2: consensusâ‰ˆ0.85, errorâ‰ˆ0.01 âœ“
-# n=7, outliers=3: consensusâ‰ˆ0.85, errorâ‰ˆ0.01 âœ“
-# n=7, outliers=4: consensusâ‰ˆ0.50, errorâ‰ˆ0.35 âœ— (majority outliers)
+# n=3, outliers=1: consensus≈0.85, error≈0.01 ✓
+# n=5, outliers=2: consensus≈0.85, error≈0.01 ✓
+# n=7, outliers=3: consensus≈0.85, error≈0.01 ✓
+# n=7, outliers=4: consensus = an outlier value, error large ✗ (majority outliers)
 ```
 
-**Conclusion:** Median resistant to up to âŒŠn/2âŒ‹ outliers, as proven theoretically.
+**Conclusion:** The median stays within the honest range for up to ⌈n/2⌉ − 1 outliers, as proven above.
 
 ### Economic Break-Even Analysis
 
@@ -1341,9 +1203,9 @@ def sybil_attack_analysis(task_value, n_sybils, hours_per_sybil):
     }
 
 # Test cases:
-# Task=$100, n=5, hours=50 â†’ Cost=$5000, Benefit=$20, Loss=-$4980 âœ—
-# Task=$10000, n=5, hours=50 â†’ Cost=$5000, Benefit=$2000, Loss=-$3000 âœ—
-# Task=$50000, n=5, hours=50 â†’ Cost=$5000, Benefit=$10000, Profit=$5000 âœ“
+# Task=$100, n=5, hours=50 → Cost=$5000, Benefit=$20, Loss=-$4980 ✗
+# Task=$10000, n=5, hours=50 → Cost=$5000, Benefit=$2000, Loss=-$3000 ✗
+# Task=$50000, n=5, hours=50 → Cost=$5000, Benefit=$10000, Profit=$5000 ✓
 
 # Conclusion: Sybil attacks only profitable for very high-value tasks
 ```
@@ -1354,37 +1216,37 @@ def sybil_attack_analysis(task_value, n_sybils, hours_per_sybil):
 
 ### Reputation Model
 
-1. **Bounded:** DEX âˆˆ [0,1] always
-2. **Convergent:** DEX â†’ p as n â†’ âˆž
-3. **Monotonic confidence:** n_eff increases with every interaction
-4. **Variance decay:** ÏƒÂ² = O(1/n)
-5. **Weighted convergence:** Preserves convergence with non-uniform weights
+1. **Bounded:** DEX ∈ [0,1] always
+2. **Convergent:** DEX → p as n → ∞
+3. **Monotonic confidence:** n_eff increases with every new counterparty unit; repeats never raise it
+4. **Variance decay:** σ² = O(1/n)
+5. **Convergence with inherited units:** inherited units weighted by λ do not prevent convergence (Theorem 3)
 
 
 ### Experience Model (HEX)
 
 6. **Count monotonicity:** E_d increases with each domain interaction
-7. **Confidence bounded:** C_d âˆˆ [0,1] always
-8. **Fork inheritance:** Same Î» as DEX inheritance
-9. **Ledger verification:** Î£_d E_d â‰¤ N_interactions
+7. **Confidence bounded:** C_d ∈ [0,1] always
+8. **Fork inheritance:** Same λ as DEX inheritance
+9. **Ledger verification:** Σ_d E_d ≤ N_interactions
 10. **Non-prescriptive confidence:** Implementations choose calculation method
 ### Fork Mechanics
 
-11. **Order preservation:** DEX ordering preserved under forking
-12. **Inheritance continuity:** Î» controls predictive weight transfer
+11. **Order preservation:** forking keeps every score, so DEX ordering is preserved at the fork (Proof 4)
+12. **Inheritance continuity:** λ controls predictive weight transfer
 13. **Multi-generation composition:** Lineage weights multiply across generations
 
 ### Consensus
 
-9. **Median robustness:** Resistant to âŒŠn/2âŒ‹ outliers
+9. **Median robustness:** Stays within the honest range for up to ⌈n/2⌉ − 1 outliers
 10. **Breakdown point:** Asymptotically 50%
 11. **Variance estimation:** Robust via MAD
 
 ### Economic Security
 
-12. **Honest equilibrium:** Honest attestation is Nash equilibrium when bond â‰¥ benefit from dishonesty
-13. **Collusion resistance:** Cost scales with (n/2 + 1) Ã— bond
-14. **Sybil attack cost:** Linear in number of identities Ã— time to build reputation
+12. **Honest equilibrium:** Honest attestation is a Nash equilibrium when b × s ≥ B − f
+13. **Collusion resistance:** Cost scales with (⌊n/2⌋ + 1) × bond
+14. **Sybil attack cost:** Linear in number of identities × time to build reputation
 15. **Reputation washing ineffective:** Fresh start doesn't improve selection probability
 
 ---

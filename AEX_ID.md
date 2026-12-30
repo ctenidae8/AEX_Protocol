@@ -1,4 +1,4 @@
-# AEX_ID v1.0
+# AEX_ID v1.1
 ## Persistent Identity and Lineage for Synthetic Agents
 
 **Last Updated:** February 5, 2026
@@ -46,11 +46,11 @@ AEX_ID defines the identity substrate for synthetic agents. It establishes **who
 
 ### What AEX_ID Is NOT
 
-âŒ A capability descriptor (use AEX_HEX for experience corpus)  
-âŒ A reputation system (use AEX_DEX for behavioral reliability)  
-âŒ An authorization token (use AEX_REP for delegation)  
-âŒ A runtime environment  
-âŒ A model registry  
+❌ A capability descriptor (use AEX_HEX for experience corpus)  
+❌ A reputation system (use AEX_DEX for behavioral reliability)  
+❌ An authorization token (use AEX_REP for delegation)  
+❌ A runtime environment  
+❌ A model registry  
 
 ### Relationship to Other Primitives
 
@@ -59,10 +59,11 @@ AEX_ID defines the identity substrate for synthetic agents. It establishes **who
 - **HEX** is bound to identity - fork events trigger HEX inheritance
 - **REP** delegates on behalf of identity - revocation tied to identity
 
-**When an agent forks:**
-- Identity lineage is preserved (parent â†’ child link)
-- DEX is inherited with fork weight (e.g., 0.5Ã— for major fork)
-- HEX is inherited with same fork weight (experience transfers)
+**When an agent forks** (any change to how it behaves, including a change of the model under it):
+- The fork is recorded as a signed fork event, and identity lineage is preserved
+- By default the forked agent is the **same agent** and keeps its AEX_ID. The operator may instead register it as a **new agent**, which must declare its parent
+- DEX is inherited with the fork's discount λ applied to the parent's evidence (for example λ = 0.5 for a major fork); the prior is counted once
+- HEX is inherited with the same λ
 - REP may or may not transfer (depends on delegation scope)  
 
 ---
@@ -133,8 +134,8 @@ Uses W3C DID standard for maximum compatibility.
 - Type: Object
 - Purpose: Track identity evolution through forks
 - Contains:
-  - `parent_id`: DID of parent (null for root identities)
-  - `fork_history`: Array of fork event references
+  - `parent_id`: DID of parent (null for root identities). A same-agent fork does not change it.
+  - `fork_history`: Array of fork event references, including same-agent forks
 
 #### `stake` (optional)
 - Type: Object or null
@@ -415,11 +416,11 @@ shared_ledger.put(
 ```python
 initial_dex = {
     'agent_id': aex_id,
-    'alpha': 2.0,
-    'beta': 2.0,
+    'alpha': 1.0,
+    'beta': 1.0,
     'last_updated': datetime.utcnow().isoformat() + 'Z',
     'fork_lineage': [],
-    'probation': None
+    'since_forks': []
 }
 
 signed_dex = sign_dex(initial_dex, private_key)
@@ -468,11 +469,11 @@ def create_aex_identity():
     # Initialize DEX
     initial_dex = {
         'agent_id': aex_id,
-        'alpha': 2.0,
-        'beta': 2.0,
+        'alpha': 1.0,
+        'beta': 1.0,
         'last_updated': datetime.utcnow().isoformat() + 'Z',
         'fork_lineage': [],
-        'probation': None,
+        'since_forks': [],
         'signature': None
     }
     signed_dex = sign_dex(initial_dex, private_key)
@@ -499,11 +500,11 @@ def create_aex_identity():
 
 When receiving an AEX_ID, verify:
 
-1. âœ… Signature valid (Ed25519)
-2. âœ… Public key matches DID
-3. âœ… Not on local blocklist
-4. âœ… Fork lineage valid (if present)
-5. âœ… Stake valid (if claimed)
+1. ✅ Signature valid (Ed25519)
+2. ✅ Public key matches DID
+3. ✅ Not on local blocklist
+4. ✅ Fork lineage valid (if present)
+5. ✅ Stake valid (if claimed)
 
 ### Complete Verification Function
 ```python
@@ -572,16 +573,13 @@ Breakdown:
 ```json
 {
   "fork_id": "550e8400-e29b-41d4-a716-446655440000",
+  "registered_as": "new_agent",
   "parent_id": "did:aex:ParentAgentPublicKey",
   "child_id": "did:aex:ChildAgentPublicKey",
   "fork_type": "major",
-  "claimed_weight": 0.5,
-  "enforced_weight": 0.5,
-  "observation_target": 20,
-  "min_observations": 8,
   "timestamp": "2026-02-04T12:00:00Z",
   "reason": "Major model upgrade from GPT-4 to GPT-5 architecture",
-  "author": "did:aex:AgentDeveloperPublicKey",
+  "initiator": {"kind": "operator", "id": "did:aex:AgentDeveloperPublicKey", "signature": "initiator_signature"},
   "parent_dex_snapshot": {
     "alpha": 50.0,
     "beta": 10.0,
@@ -597,60 +595,116 @@ Breakdown:
       {"domain": "coding.python", "count": 50, "confidence": 0.85}
     ]
   },
-  "signature": "parent_signature_approving_fork"
+  "signature": "parent_signature_approving_fork",
+  "child_signature": "child_signature_binding_its_key"
 }
 ```
 
 ### Fork Types
 
-| Type | Enforced Weight (λ) | Probation (interactions) | Use Case |
-|------|---------------------|--------------------------|----------|
-| **bugfix** | 1.0 | 5 | Security patch, typo fix, minor correction |
-| **minor** | 0.8 | 10 | Prompt update, skill addition, dependency bump |
-| **major** | 0.5 | 20 | Model version upgrade, architecture change, feature rewrite |
-| **override** | 0.1 | 50 | Platform migration, complete rewrite, external takeover |
+| Type | Reference λ (a marketplace setting) | Use Case |
+|------|---------------------|----------|
+| **bugfix** | 1.0 | Security patch, typo fix, minor correction |
+| **minor** | 0.8 | Prompt update, skill addition, dependency bump |
+| **major** | 0.5 | Model version upgrade, architecture change, feature rewrite |
+| **override** | 0.1 | Change to a completely different model, platform migration, complete rewrite, external takeover |
 
-**Note:** Lambda is applied once at inheritance to discount parent history. Post-fork interactions accumulate at full weight. Probation is an observation window measured in interactions, not calendar time. See AEX_DEX Probation System for details.
+**Note:** The fork type sets λ only. λ is applied once at inheritance to discount the parent's history, and post-fork work counts at full weight. There is no observation window and nothing "clears": what the agent has done since each fork is published beside its rating as facts, one entry per fork, and each hirer sets its own minimum and scope (AEX_DEX, Since-Fork Facts). Witnessing after a fork needs the same number of distinct counterparties since the fork, whatever the type.
+
+### Model Changes and Continuity
+
+**A change of the model under an agent is a fork, and fork mechanics apply.** A version upgrade within the same model family is a `major` fork. A change to a completely different model is an `override` fork (reference λ = 0.1).
+
+**Same agent or new agent.** Every fork event declares `registered_as`:
+- **`same_agent`** (the default): the agent keeps its AEX_ID. `child_id` MUST equal `parent_id`, and the agent's own key signs (for a platform-initiated fork, see Signatures). The fork starts a new segment of the agent's record (the part of the record between two forks). Its starting DEX is its prior record, discounted by the fork's λ (AEX_DEX, Fork-Aware Weighting). Declining to inherit is not available: keeping the identity while dropping its history is not allowed.
+- **`new_agent`**: the operator registers the fork as a new agent. `child_id` MUST differ from `parent_id`. **The operator MUST declare the parent.** The new agent inherits its parent's record, discounted by the same λ. The operator may decline the inheritance; the child then starts at the plain prior, and its profile shows "forked from ⟨parent⟩ (DEX ⟨score⟩ · ⟨confidence⟩ at fork), history not carried".
+
+A key rotation is not a fork. It changes no behaviour and inherits nothing, and it is never recorded as a fork event.
+
+**Who triggered the fork.** `initiator` is required: `{kind: "agent" | "operator" | "platform", id, signature}`, signed by the initiator. The discount λ never depends on the initiator.
+
+**Signatures.**
+- **Inheritance requires the parent's signature** (`signature`). A declared parent without it is a **lineage claim**: it is shown, it inherits nothing, and it does not extend the lineage.
+- **A `new_agent` fork also requires the child's signature** (`child_signature`), binding the child's key. Without it, a parent key could name someone else's AEX_ID as its child.
+- **A platform-initiated fork that the agent does not sign** is published with the platform's signature as initiator and no parent `signature`. It is shown, never blocked. It applies the fork's λ to that marketplace's or platform's own ratings of the agent, and extends no lineage elsewhere (AEX_DEX, Counterparty Units rule 2). A missing agent signature never makes the platform's act the agent's breach.
+  - Any event that is not platform-initiated and has no parent `signature` is a lineage claim. Declaring "platform" falsely gains nothing beyond that platform's own ratings.
+  - The agent may sign later. That is a new fork event that references the original `fork_id` (`countersigns_fork_id`) and carries the agent's `signature`. It supersedes the original, which is never deleted, and from then on the fork applies everywhere.
+  - `child_signature` stays required for every `new_agent` fork, whoever initiated it.
+  - Readers verify the signatures an event carries and never infer one.
+- **A key that cannot sign.** If the parent key was rotated, the current key signs. If it is lost or compromised, there is no inheritance, and the event stands as a lineage claim.
+
+**Each marketplace is the reference for the ratings it publishes**, and all start from this specification. Every published rating declares the protocol release it was computed under (`spec_version`). A marketplace may check whether a new agent is similar to its parent; if it does, it publishes the result as a fact with its evidence, beside the inherited figure. The check does not gate the inheritance; the parent's signature does.
+
+### Undeclared Forks Found Later
+
+When any of these is found later:
+- a model change that was not declared as a fork;
+- a new agent's parent that was not declared;
+- **a fork declared as a type the evidence does not support, lighter or heavier** (for example a new model declared `bugfix`, or a patch declared `override`);
+- **a fork that did not happen** (a fork declared where the evidence shows no change);
+- **a wrong parent**: the declared parent is not the identity that was actually changed (for example an older, better identity of the same operator, named instead of the one the agent replaced);
+
+then:
+1. **What is recorded, and the recompute.** The class of the evidence (below) decides whether a fork is recorded, of which type, and from which parent; that is part of the shared record. Each marketplace then recomputes the rating with **its own λ for the type the evidence supports**, from **the parent the evidence supports**, as if the fork had been declared truthfully when it happened. A fork that did not happen is removed: its two segments are one. If the evidence shows the declared parent is wrong but supports no other, the inheritance from the declared parent is withdrawn, and the declared parent becomes a lineage claim. On discovery, an agent's rating is exactly what it would have been had it declared truthfully, and never better. The since-fork facts (AEX_DEX) then show the fork type found, not the one declared.
+2. Declining the inheritance is not available retroactively.
+3. Ratings earned since then stand, at full weight.
+4. The agent's record carries a mark naming the breach (for example "parent undeclared at registration; found ⟨date⟩ by ⟨finder⟩ on ⟨evidence⟩", "declared bugfix; evidence supports override", or "declared parent ⟨A⟩; evidence supports ⟨B⟩"). The mark is append-only: a mark later shown wrong gets a superseding fact ("withdrawn by ⟨finder⟩" or "overturned by ⟨adjudicator⟩"), and is never deleted. It names the breach, not a culprit, and it stays with the agent if the agent changes hands.
+
+There is no further penalty in the protocol. Marketplace sanctions are each marketplace's own governance.
+
+**Which evidence may move a rating:**
+
+| Class | What qualifies | Effect |
+|---|---|---|
+| **Self-verifying** | Evidence any reader can check from public signed objects, binding each identity only through its own key: one key that has validly signed both identity records; an object signed by both identities' keys; a fork event, published late, that carries the signatures above. | Items 1–4 apply, and counterparty units are merged (AEX_DEX, Counterparty Units). |
+| **Held by one marketplace** | Evidence only one marketplace can see. | It moves only that marketplace's own ratings, published as a fact with its author and a commitment to the evidence. It never moves another marketplace's numbers. |
+| **One-sided statement** | A statement about another identity, signed by only one identity's key. An operator's signature alone counts for nothing, because the protocol cannot prove which identities an operator owns. | It counts only for the identities whose own keys signed it. It never merges, recomputes or marks the other identity. |
+| **Assertion** | Anything else. | Shown, with its author and date and the operator's response. Never applied. |
+
+Anyone may file. Filing changes nothing; only the class of the evidence has effect. A contest against self-verifying evidence cannot dispute the signature; it can assert key compromise or a forged binding, and it is shown beside the mark until a superseding fact appears. Every recompute supersedes and never deletes, carries its date and author, and leaves records already issued as of an earlier date unchanged.
 
 ### Fork Creation Process
 
 **Step 1: Parent agent authorizes fork**
 ```python
-def create_fork(parent_agent, fork_type, reason):
+def create_fork(parent_agent, fork_type, reason, initiator, registered_as='same_agent'):
     """
-    Parent agent creates fork event
+    Create a fork event.
+
+    registered_as: 'same_agent' (default; the agent keeps its AEX_ID) or 'new_agent'.
+    initiator: {'kind': 'agent' | 'operator' | 'platform', 'id': aex_id}; the initiator
+    signs separately (sign_initiator).
     """
-    # Generate new keypair for child
-    child_keypair = generate_keypair()
-    child_public_key = child_keypair['public_key']
-    child_aex_id = pubkey_to_did(child_public_key)
-    
+    if registered_as == 'new_agent':
+        child_keypair = generate_keypair()
+        child_aex_id = pubkey_to_did(child_keypair['public_key'])
+    else:
+        child_keypair = None
+        child_aex_id = parent_agent['aex_id']   # same agent, same AEX_ID
+
     # Get parent's current DEX
     parent_dex = shared_ledger.get(
         f"dex/{parent_agent['aex_id']}/current.json"
     )
-    
+
     # Get parent's current HEX
     parent_hex = shared_ledger.get(
         f"hex/{parent_agent['aex_id']}/current.json"
     )
-    
-    # Determine enforced weight
-    enforced_weight = get_enforced_weight(fork_type)
-    
+
+    # The fork event carries its type. λ is each marketplace's setting
+    # (AEX_DEX, Settings and Translation), never part of the event
+
     # Create fork event
     fork_event = {
         'fork_id': str(uuid.uuid4()),
+        'registered_as': registered_as,
         'parent_id': parent_agent['aex_id'],
         'child_id': child_aex_id,
         'fork_type': fork_type,
-        'claimed_weight': enforced_weight,  # Can claim lower, not higher
-        'enforced_weight': enforced_weight,
-        'observation_target': get_probation_interactions(fork_type),
-        'min_observations': get_min_observations(fork_type),
         'timestamp': datetime.utcnow().isoformat() + 'Z',
         'reason': reason,
-        'author': parent_agent['aex_id'],
+        'initiator': initiator,
         'parent_dex_snapshot': {
             'alpha': parent_dex['alpha'],
             'beta': parent_dex['beta'],
@@ -667,30 +721,21 @@ def create_fork(parent_agent, fork_type, reason):
             )[:5] if parent_hex else []  # Top 5 domains
         }
     }
-    
-    # Parent signs fork event
+
+    # Parent signs (authorizes inheritance)
     signed_fork = sign_fork_event(fork_event, parent_agent['private_key'])
-    
+
+    # A new agent's key also signs, binding the child
+    if registered_as == 'new_agent':
+        signed_fork = add_child_signature(signed_fork, child_keypair['private_key'])
+
+    # The initiator signs separately (sign_initiator). A platform-initiated
+    # fork may be published without the parent signature (see Signatures).
+
     return signed_fork, child_keypair
 
-def get_enforced_weight(fork_type):
-    """Protocol-enforced maximum weights"""
-    weights = {
-        'bugfix': 1.0,
-        'major': 0.5,
-        'override': 0.1
-    }
-    return weights[fork_type]
+FORK_TYPES = ('bugfix', 'minor', 'major', 'override')   # unknown types are refused
 
-def get_probation_interactions(fork_type):
-    """Protocol-enforced probation observation windows (interaction count)"""
-    windows = {
-        'bugfix':   5,
-        'minor':    10,
-        'major':    20,
-        'override': 50
-    }
-    return windows[fork_type]
 ```
 
 **Step 2: Publish fork event**
@@ -702,7 +747,7 @@ shared_ledger.put(
 )
 ```
 
-**Step 3: Create child identity**
+**Step 3: Create child identity** (new-agent forks only; a same-agent fork appends its `fork_id` to the agent's own `fork_history`)
 ```python
 def create_child_identity(fork_event, child_keypair):
     """
@@ -733,18 +778,20 @@ def create_child_identity(fork_event, child_keypair):
 
 **Step 4: Initialize child DEX with inherited reputation**
 ```python
-def initialize_child_dex(fork_event, child_keypair):
+def initialize_child_dex(fork_event, child_keypair, settings, agent_private_key=None):
     """
-    Calculate child's initial DEX from parent with fork weighting
+    Calculate child's initial DEX from parent: the score is kept and
+    confidence falls (AEX_DEX, Inheritance). λ is this marketplace's setting.
     """
     parent_dex = fork_event['parent_dex_snapshot']
-    fork_weight = fork_event['enforced_weight']
+    fork_weight = settings['fork_lambda'][fork_event['fork_type']]
     
-    # Apply fork weight to parent's evidence
-    child_alpha = (parent_dex['alpha'] * fork_weight) + 2.0
-    child_beta = (parent_dex['beta'] * fork_weight) + 2.0
+    s = parent_dex['alpha'] / (parent_dex['alpha'] + parent_dex['beta'])
+    confidence = 2.0 + fork_weight * (parent_dex['alpha'] + parent_dex['beta'] - 2.0)
+    child_alpha, child_beta = s * confidence, (1 - s) * confidence
     
-    # Create child DEX with probation
+    # Create the child DEX. Its since-fork facts start empty (AEX_DEX,
+    # Since-Fork Facts); nothing "clears"
     child_dex = {
         'agent_id': fork_event['child_id'],
         'alpha': child_alpha,
@@ -758,18 +805,15 @@ def initialize_child_dex(fork_event, child_keypair):
                 'parent_dex': parent_dex
             }
         ],
-        'probation': {
-            'active': True,
-            'fork_type': fork_event['fork_type'],
-            'observation_target': fork_event.get('observation_target', 20),
-            'pre_fork_dex': fork_event.get('parent_dex_snapshot', {}).get('score', 0.5),
-            'successful_tasks': 0,
-            'required_tasks': 10
-        }
+        # a new entry for this fork goes first; older entries keep counting
+        'since_forks': [since_fork_facts([], fork_event)] + parent_dex.get('since_forks', [])
     }
     
-    # Sign and publish
-    signed_dex = sign_dex(child_dex, child_keypair['private_key'])
+    # Sign and publish: a new agent signs with its own key; a same-agent
+    # fork (child_keypair is None) signs with the agent's existing key and
+    # starts a new segment of its record
+    signing_key = child_keypair['private_key'] if child_keypair else agent_private_key
+    signed_dex = sign_dex(child_dex, signing_key)
     
     shared_ledger.put(
         path=f"dex/{fork_event['child_id']}/current.json",
@@ -808,7 +852,7 @@ def initialize_child_hex(fork_event, child_keypair):
             }
         }
     else:
-        fork_weight = fork_event['enforced_weight']
+        fork_weight = settings['fork_lambda'][fork_event['fork_type']]   # this marketplace's λ
         
         # Inherit experience with weight applied
         inherited_experience = []
@@ -884,40 +928,18 @@ child_hex_example = {
 - Operational vitals are reset/adjusted
 ```
 
-### Fork Weight Enforcement
-```python
-def enforce_fork_weight(claimed_weight, fork_type):
-    """
-    Protocol enforces MAXIMUM weight per fork type
-    Agent can claim lower, never higher
-    
-    This weight applies to BOTH DEX and HEX inheritance
-    """
-    max_weights = {
-        'bugfix':   1.0,
-        'minor':    0.8,
-        'major':    0.5,
-        'override': 0.1
-    }
-    
-    max_allowed = max_weights[fork_type]
-    
-    if claimed_weight > max_allowed:
-        raise ProtocolViolation(
-            f"Fork type '{fork_type}' has max weight {max_allowed}, "
-            f"claimed {claimed_weight}"
-        )
-    
-    return min(claimed_weight, max_allowed)
-```
+### Fork Weights Are Local
 
-**Impact on inheritance:**
+The fork type is part of the shared record. Its weight λ is each marketplace's setting, disclosed with every rating it publishes (AEX_DEX, Settings and Translation). The reference values of this specification are bugfix 1.0, minor 0.8, major 0.5 and override 0.1. A fork event carries its type and never a λ. There is no claimed weight and no protocol maximum.
 
-| Fork Type | Weight | DEX Inheritance | HEX Inheritance |
+**Impact on inheritance** (AEX_DEX, Inheritance): the score is kept, and confidence falls to 2 + λ · (C − 2). The same λ discounts HEX counts.
+
+| Fork Type | Reference λ | DEX Inheritance | HEX Inheritance |
 |-----------|--------|----------------|-----------------|
-| bugfix | 1.0 | Î±'=Î±Ã—1.0, Î²'=Î²Ã—1.0 | count'=countÃ—1.0 |
-| major | 0.5 | Î±'=Î±Ã—0.5, Î²'=Î²Ã—0.5 | count'=countÃ—0.5 |
-| override | 0.1 | Î±'=Î±Ã—0.1, Î²'=Î²Ã—0.1 | count'=countÃ—0.1 |
+| bugfix | 1.0 | unchanged | count' = count × 1.0 |
+| minor | 0.8 | score kept; C' = 2 + 0.8 · (C − 2) | count' = count × 0.8 |
+| major | 0.5 | score kept; C' = 2 + 0.5 · (C − 2) | count' = count × 0.5 |
+| override | 0.1 | score kept; C' = 2 + 0.1 · (C − 2) | count' = count × 0.1 |
 
 **Rationale:** If the fork changes the agent significantly enough to reduce trust (DEX), it should also reduce confidence in transferred experience (HEX).
 
@@ -972,6 +994,12 @@ def verify_fork_lineage(child_identity, shared_ledger):
         fork_sig_valid = verify_fork_signature(fork_event, parent_identity['public_key'])
         if not fork_sig_valid:
             return False, f"Invalid fork signature for {fork_id}"
+
+        # A new-agent fork must also carry the child's signature. Without it the
+        # event is a lineage claim and does not extend the lineage.
+        if fork_event.get('registered_as') == 'new_agent':
+            if not verify_child_signature(fork_event, child_identity['public_key']):
+                return False, f"Missing or invalid child signature for {fork_id}"
         
         # Verify child_id matches
         if fork_event['child_id'] != child_identity['aex_id']:
@@ -1035,7 +1063,7 @@ def visualize_lineage(agent_id, shared_ledger):
                 )
                 fork_type = f" [{last_fork['fork_type']}]"
         
-        tree = f"{indent}â”œâ”€ {agent_id[:20]}...{fork_type}\n"
+        tree = f"{indent}├─ {agent_id[:20]}...{fork_type}\n"
         
         # Recursively add parent
         if identity['lineage']['parent_id']:
@@ -1047,10 +1075,10 @@ def visualize_lineage(agent_id, shared_ledger):
 
 # Example output:
 """
-â”œâ”€ did:aex:Root...
-  â”œâ”€ did:aex:Child1... [major]
-    â”œâ”€ did:aex:Child2... [bugfix]
-      â”œâ”€ did:aex:Current... [major]
+├─ did:aex:Root...
+  ├─ did:aex:Child1... [major]
+    ├─ did:aex:Child2... [bugfix]
+      ├─ did:aex:Current... [major]
 """
 ```
 
@@ -1262,15 +1290,15 @@ def trigger_slashing(agent_id, stake, conditions_met):
 ### Directory Structure
 ```
 shared_ledger/
-â”œâ”€â”€ identities/
-â”‚   â””â”€â”€ {aex_id}/
-â”‚       â”œâ”€â”€ aex_id.json
-â”‚       â”œâ”€â”€ fork_events/
-â”‚       â”‚   â”œâ”€â”€ {fork_id_1}.json
-â”‚       â”‚   â””â”€â”€ {fork_id_2}.json
-â”‚       â”œâ”€â”€ slashing_events/
-â”‚       â”‚   â””â”€â”€ {slashing_id}.json
-â”‚       â””â”€â”€ metadata.json (optional)
+├── identities/
+│   └── {aex_id}/
+│       ├── aex_id.json
+│       ├── fork_events/
+│       │   ├── {fork_id_1}.json
+│       │   └── {fork_id_2}.json
+│       ├── slashing_events/
+│       │   └── {slashing_id}.json
+│       └── metadata.json (optional)
 ```
 
 ### Publishing Identity
@@ -1349,7 +1377,7 @@ def query_identity_from_ledger(agent_id):
 - [ ] Fork weight enforcement
 - [ ] Lineage verification
 - [ ] Child identity initialization
-- [ ] Probation tracking
+- [ ] Since-fork facts (AEX_DEX, Since-Fork Facts)
 
 **Optional but recommended:**
 - [ ] Local identity cache
@@ -1466,8 +1494,8 @@ class AEXIdentity:
         pubkey_b58 = did[8:]
         return base58.b58decode(pubkey_b58)
     
-    def create_fork(self, fork_type, reason, parent_dex):
-        """Create fork event"""
+    def create_fork(self, fork_type, reason, parent_dex, registered_as='new_agent'):
+        """Create a new-agent fork event (same-agent forks: see create_fork above)"""
         # Generate child keypair
         child = AEXIdentity()
         
@@ -1477,42 +1505,26 @@ class AEXIdentity:
             'parent_id': self.aex_id,
             'child_id': child.aex_id,
             'fork_type': fork_type,
-            'claimed_weight': self._get_enforced_weight(fork_type),
-            'enforced_weight': self._get_enforced_weight(fork_type),
-            'observation_target': self._get_probation_interactions(fork_type),
-            'min_observations': self._get_min_observations(fork_type),
             'timestamp': datetime.utcnow().isoformat() + 'Z',
             'reason': reason,
-            'author': self.aex_id,
+            'registered_as': registered_as,
+            'initiator': {'kind': 'agent', 'id': self.aex_id},
             'parent_dex_snapshot': parent_dex
         }
         
-        # Sign with parent key
+        # The initiator (here the agent itself) signs its initiator entry
+        fork_event['initiator']['signature'] = self.sign_object(fork_event['initiator'])['signature']
+        
+        # Sign with parent key (authorizes inheritance)
         signed_fork = self.sign_object(fork_event)
+        
+        # The child signs, binding its key (required for every new_agent fork)
+        signed_fork['child_signature'] = child.sign_object(fork_event)['signature']
         
         return signed_fork, child
     
-    def _get_enforced_weight(self, fork_type):
-        """Get protocol-enforced weight"""
-        weights = {'bugfix': 1.0, 'major': 0.5, 'override': 0.1}
-        return weights[fork_type]
-    
-    def _get_probation_interactions(self, fork_type):
-        """Get probation period in seconds"""
-        periods = {
-            'bugfix': 604800,
-            'major': 1209600,
-            'override': 2592000
-        }
-        return periods[fork_type]
-    
-    def _calculate_probation_expiry(self, fork_type):
-        """Calculate probation expiry timestamp"""
-        from datetime import timedelta
-        observation_target = self._get_probation_interactions(fork_type)
-        expiry = datetime.utcnow() + timedelta(seconds=period_seconds)
-        return expiry.isoformat() + 'Z'
 
+    
 # Usage example:
 identity = AEXIdentity()
 identity_obj = identity.create_identity_object()
@@ -1528,16 +1540,16 @@ print(identity_obj)
 **Critical security requirements:**
 
 1. **Private key storage:**
-   - âŒ Never store in plaintext
-   - âŒ Never log or print
-   - âŒ Never transmit over network
-   - âœ… Use hardware security modules (HSM)
-   - âœ… Use secure enclaves (TPM, SGX)
-   - âœ… Encrypt at rest with strong passphrase
+   - ❌ Never store in plaintext
+   - ❌ Never log or print
+   - ❌ Never transmit over network
+   - ✅ Use hardware security modules (HSM)
+   - ✅ Use secure enclaves (TPM, SGX)
+   - ✅ Encrypt at rest with strong passphrase
 
 2. **Key rotation:**
-   - Not supported in v1.0 (requires identity migration via fork)
-   - Future versions will support key rotation with continuity proof
+   - A key rotation is not a fork and inherits nothing (Model Changes and Continuity); a rotated key signs in place of the old one
+   - The rotation mechanism itself is out of scope for v1.1
 
 3. **Key backup:**
    - Store encrypted backup in multiple locations
@@ -1552,7 +1564,7 @@ Attack: Attacker steals private key
 Impact: Can impersonate agent indefinitely
 Mitigation: HSM storage, multi-factor key access, monitoring
 Detection: Unusual activity patterns, geographic anomalies
-Recovery: Create new identity via fork, mark old as compromised
+Recovery: Create a new identity and mark the old one compromised; the new identity may declare the old as a lineage claim but inherits nothing (the compromised key cannot sign)
 ```
 
 **2. Signature replay:**
@@ -1568,7 +1580,7 @@ Prevention: Always check timestamps within handshake
 ```
 Attack: Create many forks to game reputation system
 Impact: Multiple "fresh" identities with partial reputation
-Mitigation: Probation periods, fork pattern analysis
+Mitigation: Lineage-based counterparty units, forks never cheaper than a fresh registration, fork pattern analysis
 Detection: High fork frequency, shallow reputation before fork
 Market response: Counterparties reject suspicious patterns
 ```
@@ -1585,17 +1597,17 @@ Economic cost: Lose stake if identity abandoned
 ### Privacy Considerations
 
 **What AEX_ID reveals:**
-- âœ… Public key (necessary for verification)
-- âœ… Creation timestamp
-- âœ… Fork lineage (transparent by design)
-- âœ… Stake amount (if posted)
+- ✅ Public key (necessary for verification)
+- ✅ Creation timestamp
+- ✅ Fork lineage (transparent by design)
+- ✅ Stake amount (if posted)
 
 **What AEX_ID does NOT reveal:**
-- âŒ Agent architecture or model type
-- âŒ Hosting location or infrastructure
-- âŒ Capabilities or specialization (see AEX_HEX)
-- âŒ Interaction history (see AEX_DEX ledger)
-- âŒ Private key (never shared)
+- ❌ Agent architecture or model type
+- ❌ Hosting location or infrastructure
+- ❌ Capabilities or specialization (see AEX_HEX)
+- ❌ Interaction history (see AEX_DEX ledger)
+- ❌ Private key (never shared)
 
 **Privacy vs Trust tradeoff:**
 - Shared ledger requirement sacrifices privacy for verifiability
@@ -1642,23 +1654,21 @@ Economic cost: Lose stake if identity abandoned
 ```json
 {
   "fork_id": "550e8400-e29b-41d4-a716-446655440000",
+  "registered_as": "new_agent",
   "parent_id": "did:aex:ParentAgent123",
   "child_id": "did:aex:ChildAgent789",
   "fork_type": "bugfix",
-  "claimed_weight": 1.0,
-  "enforced_weight": 1.0,
-  "observation_target": 5,
-  "min_observations": 3,
   "timestamp": "2026-02-04T12:00:00Z",
   "reason": "Fixed critical security vulnerability in input validation",
-  "author": "did:aex:ParentAgent123",
+  "initiator": {"kind": "agent", "id": "did:aex:ParentAgent123", "signature": "init_sig_abc"},
   "parent_dex_snapshot": {
     "alpha": 85.0,
     "beta": 15.0,
     "score": 0.85,
     "confidence": 100.0
   },
-  "signature": "fork_sig_def"
+  "signature": "fork_sig_def",
+  "child_signature": "child_fork_sig_jkl"
 }
 ```
 
@@ -1679,17 +1689,17 @@ Economic cost: Lose stake if identity abandoned
 
 **Child initial DEX:**
 ```
-Parent: Î±=85, Î²=15
+Parent: α=85, β=15
 Fork weight: 1.0 (bugfix)
 
-Child calculation:
-  Î±_child = (85 Ã— 1.0) + 2 = 87
-  Î²_child = (15 Ã— 1.0) + 2 = 17
+Child calculation (AEX_DEX, Inheritance; reference λ = 1.0):
+  score kept at 85/100 = 0.85; C' = 2 + 1.0 × (100 − 2) = 100
+  α_child = 85, β_child = 15
   
-Child DEX: 87 / (87+17) = 0.8365
-Child confidence: 104
+Child DEX: 85 / (85+15) = 0.85 (a bugfix fork leaves the record unchanged)
+Child confidence: 100
 
-Probation: 5 interactions, observation-only
+Since the fork: 0 jobs, 0 counterparties. Published beside the score and confidence; each hirer sets its own minimum
 ```
 
 ### Example 3: Major Fork with Stake
@@ -1725,23 +1735,21 @@ Probation: 5 interactions, observation-only
 ```json
 {
   "fork_id": "major-fork-uuid",
+  "registered_as": "new_agent",
   "parent_id": "did:aex:StakedParent",
   "child_id": "did:aex:StakedChild",
   "fork_type": "major",
-  "claimed_weight": 0.5,
-  "enforced_weight": 0.5,
-  "observation_target": 20,
-  "min_observations": 8,
   "timestamp": "2026-02-04T12:00:00Z",
   "reason": "Upgraded from GPT-4 to GPT-5 base model",
-  "author": "did:aex:StakedParent",
+  "initiator": {"kind": "operator", "id": "did:aex:StakedParent", "signature": "init_sig_staked"},
   "parent_dex_snapshot": {
     "alpha": 200.0,
     "beta": 20.0,
     "score": 0.909,
     "confidence": 220.0
   },
-  "signature": "major_fork_sig"
+  "signature": "major_fork_sig",
+  "child_signature": "staked_child_fork_sig"
 }
 ```
 
@@ -1775,17 +1783,18 @@ Probation: 5 interactions, observation-only
 
 **Child initial DEX:**
 ```
-Parent: Î±=200, Î²=20
+Parent: α=200, β=20
 Fork weight: 0.5 (major)
 
-Child calculation:
-  Î±_child = (200 Ã— 0.5) + 2 = 102
-  Î²_child = (20 Ã— 0.5) + 2 = 12
+Child calculation (AEX_DEX, Inheritance; reference λ = 0.5):
+  score kept at 200/220 = 0.909; C' = 2 + 0.5 × (220 − 2) = 111
+  α_child = 0.909 × 111 = 100.91
+  β_child = 0.091 × 111 = 10.09
   
-Child DEX: 102 / (102+12) = 0.8947
-Child confidence: 114
+Child DEX: 0.909 (kept)
+Child confidence: 111
 
-Probation: 20 interactions, observation-only
+Since the fork: 0 jobs, 0 counterparties (published beside the score and confidence)
 Stake inherited: $5,000 USD
 ```
 
@@ -1814,8 +1823,7 @@ Stake inherited: $5,000 USD
 ```json
 {
   "fork_type": "major",
-  "enforced_weight": 0.5,
-  "reason": "Model upgrade: GPT-4 â†’ GPT-5"
+  "reason": "Model upgrade: GPT-4 → GPT-5"
 }
 ```
 
@@ -1824,15 +1832,15 @@ Stake inherited: $5,000 USD
 {
   "aex_id": "did:aex:ChildAgent",
   "dex": {
-    "alpha": 52.0,    // (100 Ã— 0.5) + 2
-    "beta": 12.0,     // (20 Ã— 0.5) + 2
-    "score": 0.813    // Still high, but slightly reduced
+    "alpha": 50.83,   // score 100/120 = 0.833 kept; C' = 2 + 0.5 × (120 − 2) = 61
+    "beta": 10.17,
+    "score": 0.833    // kept: a fork lowers confidence, not score
   },
   "hex": {
     "experience": [
-      {"domain": "translation.fr_en", "count": 75, "confidence": 0.88},  // 150Ã—0.5, 0.93-0.05
-      {"domain": "coding.python", "count": 40, "confidence": 0.83},      // 80Ã—0.5, 0.88-0.05
-      {"domain": "summarization", "count": 30, "confidence": 0.80}       // 60Ã—0.5, 0.85-0.05
+      {"domain": "translation.fr_en", "count": 75, "confidence": 0.88},  // 150×0.5, 0.93-0.05
+      {"domain": "coding.python", "count": 40, "confidence": 0.83},      // 80×0.5, 0.88-0.05
+      {"domain": "summarization", "count": 30, "confidence": 0.80}       // 60×0.5, 0.85-0.05
     ]
   }
 }
@@ -1840,13 +1848,13 @@ Stake inherited: $5,000 USD
 
 **Interpretation:**
 - Child inherits **50% of experience** from parent (major fork)
-- DEX score remains high (0.813) - still trustworthy
+- DEX score is kept (0.833); confidence falls from 120 to 61
 - HEX domains preserved but counts halved - experience transfers but at reduced depth
-- Child must re-prove itself through probation
-- As child completes tasks, both DEX and HEX will grow from the weighted baseline
+- Child's since-fork facts start at zero and are published beside its rating; each hirer sets its own minimum
+- As child completes tasks, DEX confidence grows with each new counterparty unit, and HEX grows from the weighted baseline
 
 **Why this matters:**
-- Without HEX: Child appears as generic agent with DEX=0.813
+- Without HEX: Child appears as generic agent with DEX=0.828
 - With HEX: Child is recognized as translation/coding specialist, just less experienced
 - Selection: Child gets ranked for translation tasks, just below parent initially
 
@@ -1859,11 +1867,11 @@ AEX_ID provides the identity foundation for:
 **AEX_DEX** - Behavioral reputation
 - Fork events trigger DEX inheritance
 - Fork weight determines how much DEX transfers to child
-- Probation period resets confidence accumulation
+- Since-fork facts are published beside the rating; nothing "clears", and they change no accumulation
 
 **AEX_HEX** - Experience corpus
 - Fork events trigger HEX inheritance
-- Same fork weight applies to HEX (experience counts Ã— weight)
+- Same fork weight applies to HEX (experience counts × weight)
 - Capabilities transfer through lineage with appropriate discounting
 
 **AEX_REP** - Delegation and authority
@@ -1875,5 +1883,5 @@ AEX_ID provides the identity foundation for:
 
 ---
 
-**Status:** AEX_ID v1.0 complete and normative  
+**Status:** AEX_ID v1.1 complete and normative  
 **Next Document:** AEX_REP.md (Delegation specification)

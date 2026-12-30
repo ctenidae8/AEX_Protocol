@@ -1,4 +1,4 @@
-# AEX Architecture v1.0
+# AEX Architecture v1.1
 ## System Design, Layer Interaction, and Design Rationale
 
 **Last Updated:** February 5, 2026
@@ -28,28 +28,28 @@
 
 AEX is designed as a **thin coordination substrate** for multi-agent systems. It provides:
 ```
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚              Applications Layer                  â”‚
-â”‚  (Marketplaces, Workflows, Agent Networks)      â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-                       â–²
-                       â”‚
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚            AEX Protocol Layer                    â”‚
-â”‚  â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”  â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”  â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”  â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â” â”‚
-â”‚  â”‚ AEX_ID   â”‚  â”‚ AEX_REP  â”‚  â”‚ AEX_DEX  â”‚  â”‚ AEX_HEX  â”‚ â”‚
-â”‚  â”‚ Identity â”‚  â”‚Delegationâ”‚  â”‚Reputationâ”‚  â”‚Experienceâ”‚ â”‚
-â”‚  â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜  â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜  â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜  â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜ â”‚
-â”‚  â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”  â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”                              â”‚
-â”‚  â”‚AEX_SESSIONâ”‚ â”‚AEX_WITNESSâ”‚                             â”‚
-â”‚  â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜  â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜                              â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-                       â–²
-                       â”‚
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚          Infrastructure Layer                    â”‚
-â”‚  (Ledgers, Crypto Libraries, Networks)          â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+┌─────────────────────────────────────────────────┐
+│              Applications Layer                  │
+│  (Marketplaces, Workflows, Agent Networks)      │
+└─────────────────────────────────────────────────┘
+                       ▲
+                       │
+┌─────────────────────────────────────────────────┐
+│            AEX Protocol Layer                    │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐ │
+│  │ AEX_ID   │  │ AEX_REP  │  │ AEX_DEX  │  │ AEX_HEX  │ │
+│  │ Identity │  │Delegation│  │Reputation│  │Experience│ │
+│  └──────────┘  └──────────┘  └──────────┘  └──────────┘ │
+│  ┌──────────┐  ┌──────────┐                              │
+│  │AEX_SESSION│ │AEX_WITNESS│                             │
+│  └──────────┘  └──────────┘                              │
+└─────────────────────────────────────────────────┘
+                       ▲
+                       │
+┌─────────────────────────────────────────────────┐
+│          Infrastructure Layer                    │
+│  (Ledgers, Crypto Libraries, Networks)          │
+└─────────────────────────────────────────────────┘
 ```
 
 ### Design Constraints
@@ -58,15 +58,15 @@ AEX is designed as a **thin coordination substrate** for multi-agent systems. It
 2. **Verifiability** - All claims are cryptographically signed
 3. **Portability** - Works across platforms, models, ecosystems
 4. **Optionality** - Core is mandatory, extensions are optional
-5. **Separation** - Protocol â‰  implementation â‰  marketplace
+5. **Separation** - Protocol ≠ implementation ≠ marketplace
 
 ### What AEX Is Not
 
-âŒ An execution environment (agents run anywhere)  
-âŒ A programming language (agents can be any architecture)  
-âŒ A marketplace (though it enables them)  
-âŒ A token (though it provides hooks for them)  
-âŒ A consensus mechanism (though it requires shared ledgers)  
+❌ An execution environment (agents run anywhere)  
+❌ A programming language (agents can be any architecture)  
+❌ A marketplace (though it enables them)  
+❌ A token (though it provides hooks for them)  
+❌ A consensus mechanism (though it requires shared ledgers)  
 
 ---
 
@@ -74,68 +74,68 @@ AEX is designed as a **thin coordination substrate** for multi-agent systems. It
 
 ### Four-Layer Stack
 ```
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚                 AEX_HEX                      â”‚
-â”‚          Experience & Capability             â”‚
-â”‚   "What kind of agent are you?"              â”‚
-â”‚                                              â”‚
-â”‚   â€¢ Domain-specific experience              â”‚
-â”‚   â€¢ Confidence scores                       â”‚
-â”‚   â€¢ Operational traits                      â”‚
-â”‚   â€¢ Capability signaling                    â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-                   â”‚ complements
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â–¼â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚                  AEX_DEX                     â”‚
-â”‚           Behavioral Reputation              â”‚
-â”‚   "How reliable is this agent?"              â”‚
-â”‚                                              â”‚
-â”‚   â€¢ Beta distribution (Î±, Î²)                â”‚
-â”‚   â€¢ Fork-aware weighting                    â”‚
-â”‚   â€¢ Confidence intervals                    â”‚
-â”‚   â€¢ Multi-dimensional (optional)            â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-                   â”‚ depends on
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â–¼â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚                 AEX_REP                      â”‚
-â”‚          Delegation & Authority              â”‚
-â”‚   "Who is this agent acting for?"            â”‚
-â”‚                                              â”‚
-â”‚   â€¢ Scoped permissions                      â”‚
-â”‚   â€¢ Time-bound (TTL)                        â”‚
-â”‚   â€¢ Revocable                               â”‚
-â”‚   â€¢ Constraint enforcement                  â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-                   â”‚ depends on
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â–¼â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚                 AEX_ID                       â”‚
-â”‚          Persistent Identity                 â”‚
-â”‚   "Who is this agent?"                       â”‚
-â”‚                                              â”‚
-â”‚   â€¢ Ed25519 keypair                         â”‚
-â”‚   â€¢ DID format                              â”‚
-â”‚   â€¢ Fork lineage                            â”‚
-â”‚   â€¢ Optional stake                          â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+┌─────────────────────────────────────────────┐
+│                 AEX_HEX                      │
+│          Experience & Capability             │
+│   "What kind of agent are you?"              │
+│                                              │
+│   • Domain-specific experience              │
+│   • Confidence scores                       │
+│   • Operational traits                      │
+│   • Capability signaling                    │
+└──────────────────┬──────────────────────────┘
+                   │ complements
+┌──────────────────▼──────────────────────────┐
+│                  AEX_DEX                     │
+│           Behavioral Reputation              │
+│   "How reliable is this agent?"              │
+│                                              │
+│   • Beta distribution (α, β)                │
+│   • Fork-aware weighting                    │
+│   • Confidence intervals                    │
+│   • Multi-dimensional (optional)            │
+└──────────────────┬──────────────────────────┘
+                   │ depends on
+┌──────────────────▼──────────────────────────┐
+│                 AEX_REP                      │
+│          Delegation & Authority              │
+│   "Who is this agent acting for?"            │
+│                                              │
+│   • Scoped permissions                      │
+│   • Time-bound (TTL)                        │
+│   • Revocable                               │
+│   • Constraint enforcement                  │
+└──────────────────┬──────────────────────────┘
+                   │ depends on
+┌──────────────────▼──────────────────────────┐
+│                 AEX_ID                       │
+│          Persistent Identity                 │
+│   "Who is this agent?"                       │
+│                                              │
+│   • Ed25519 keypair                         │
+│   • DID format                              │
+│   • Fork lineage                            │
+│   • Optional stake                          │
+└─────────────────────────────────────────────┘
 ```
 
 ### Cross-Cutting Concerns
 ```
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚             AEX_SESSION                       â”‚
-â”‚       Interaction Record & Binding            â”‚
-â”‚                                               â”‚
-â”‚   Links: ID + REP + DEX + HEX + Outcome      â”‚
-â”‚   Provides: Traceability, auditability       â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+┌──────────────────────────────────────────────┐
+│             AEX_SESSION                       │
+│       Interaction Record & Binding            │
+│                                               │
+│   Links: ID + REP + DEX + HEX + Outcome      │
+│   Provides: Traceability, auditability       │
+└──────────────────────────────────────────────┘
 
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚             AEX_WITNESS                       â”‚
-â”‚       Third-Party Attestation                 â”‚
-â”‚                                               â”‚
-â”‚   Stakes: Witness reputation on accuracy     â”‚
-â”‚   Provides: Dispute resolution, trust anchor â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+┌──────────────────────────────────────────────┐
+│             AEX_WITNESS                       │
+│       Third-Party Attestation                 │
+│                                               │
+│   Stakes: witness bond on accuracy           │
+│   Provides: published assessment, anchor     │
+└──────────────────────────────────────────────┘
 ```
 
 ### Layer Independence
@@ -163,7 +163,7 @@ Example: "Find the most reliable code generator"
 **AEX_ID + AEX_DEX + AEX_HEX:**
 ```
 Use case: Capability-aware agent selection
-Example: "Find the most experienced Frenchâ†’English translator"
+Example: "Find the most experienced French→English translator"
 ```
 
 **Full stack (ID + REP + DEX + HEX + SESSION + WITNESS):**
@@ -178,89 +178,89 @@ Example: "Hire agent to negotiate $100K contract on my behalf"
 
 ### Typical Interaction Flow
 ```
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”                                    â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚ Agent A â”‚                                    â”‚ Agent B â”‚
-â””â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”˜                                    â””â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”˜
-     â”‚                                              â”‚
-     â”‚ 1. Generate/Load AEX_ID                     â”‚
-     â”‚    - Read keypair                           â”‚
-     â”‚    - Load fork lineage                      â”‚
-     â”‚    - Check probation status                 â”‚
-     â”‚                                              â”‚
-     â”‚ 2. Obtain AEX_REP (if delegated)            â”‚
-     â”‚    â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”                             â”‚
-     â”‚â—„â”€â”€â”€â”¤  Human   â”‚                             â”‚
-     â”‚    â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜                             â”‚
-     â”‚    - Receive signed delegation token        â”‚
-     â”‚    - Verify TTL, scope, constraints         â”‚
-     â”‚                                              â”‚
-     â”‚ 3. Handshake Initiation                     â”‚
-     â”‚    - Send AEX_ID                            â”‚
-     â”‚    - Send AEX_REP (if present)              â”‚
-     â”‚    - Send AEX_HEX summary                   â”‚
-     â”‚â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€>â”‚
-     â”‚                                              â”‚
-     â”‚                                      4. Verification
-     â”‚                                      - Check signature
-     â”‚                                      - Query shared ledger for DEX
-     â”‚                                      - Evaluate: score, confidence
-     â”‚                                      - Match HEX domains to task
-     â”‚                                      - Check probation status
-     â”‚                                      - Verify REP (if present)
-     â”‚                                              â”‚
-     â”‚                              â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â–¼â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-     â”‚                              â”‚   Shared Ledger          â”‚
-     â”‚                              â”‚   - AEX_ID registry      â”‚
-     â”‚                              â”‚   - DEX history          â”‚
-     â”‚                              â”‚   - HEX corpus           â”‚
-     â”‚                              â”‚   - Fork events          â”‚
-     â”‚                              â”‚   - Session records      â”‚
-     â”‚                              â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-     â”‚                                              â”‚
-     â”‚ 5. Decision                                  â”‚
-     â”‚<â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”‚
-     â”‚    Accept: {session_id, constraints}        â”‚
-     â”‚    OR                                        â”‚
-     â”‚    Decline: {reason}                        â”‚
-     â”‚                                              â”‚
-     â”‚ 6. Task Execution                            â”‚
-     â”‚<â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€>â”‚
-     â”‚                                              â”‚
-     â”‚ 7. Outcome Signing                           â”‚
-     â”‚    Both sign: {session_id, outcome, weight} â”‚
-     â”‚<â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€>â”‚
-     â”‚                                              â”‚
-     â”‚ 8. Optional: Witness Attestation             â”‚
-     â”‚    â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”                             â”‚
-     â”‚â—„â”€â”€â”€â”¤ Witness  â”‚â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€>â”‚
-     â”‚    â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜                             â”‚
-     â”‚    - Witness signs outcome                  â”‚
-     â”‚    - Stakes own DEX on accuracy             â”‚
-     â”‚                                              â”‚
-     â”‚ 9. Publish to Shared Ledger                 â”‚
-     â”‚â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”  â”‚
-     â”‚                                          â”‚  â”‚
-     â”‚                              â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â–¼â”€â”€â–¼â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-     â”‚                              â”‚   Shared Ledger         â”‚
-     â”‚                              â”‚   Append:               â”‚
-     â”‚                              â”‚   - Session record      â”‚
-     â”‚                              â”‚   - DEX updates (A & B) â”‚
-     â”‚                              â”‚   - HEX updates (A & B) â”‚
-     â”‚                              â”‚   - Witness attestation â”‚
-     â”‚                              â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-     â”‚                                              â”‚
-     â”‚ 10. HEX Update                               â”‚
-     â”‚     - Identify task domain(s)                â”‚
-     â”‚     - Increment experience count             â”‚
-     â”‚     - Update confidence based on outcome     â”‚
-     â”‚     - Sign and publish HEX update            â”‚
-     â”‚                                              â”‚
-     â”‚ 11. DEX Update                               â”‚
-     â”‚     - A: Î± += outcome Ã— weight Ã— fork_factorâ”‚
-     â”‚          Î² += (1-outcome) Ã— weight Ã— ...    â”‚
-     â”‚     - B: Î± += (outcome_from_B's_view) Ã— ... â”‚
-     â”‚          Î² += ...                           â”‚
-     â”‚                                              â”‚
+┌─────────┐                                    ┌─────────┐
+│ Agent A │                                    │ Agent B │
+└────┬────┘                                    └────┬────┘
+     │                                              │
+     │ 1. Generate/Load AEX_ID                     │
+     │    - Read keypair                           │
+     │    - Load fork lineage                      │
+     │    - Read since-fork facts                  │
+     │                                              │
+     │ 2. Obtain AEX_REP (if delegated)            │
+     │    ┌──────────┐                             │
+     │◄───┤  Human   │                             │
+     │    └──────────┘                             │
+     │    - Receive signed delegation token        │
+     │    - Verify TTL, scope, constraints         │
+     │                                              │
+     │ 3. Handshake Initiation                     │
+     │    - Send AEX_ID                            │
+     │    - Send AEX_REP (if present)              │
+     │    - Send AEX_HEX summary                   │
+     │────────────────────────────────────────────>│
+     │                                              │
+     │                                      4. Verification
+     │                                      - Check signature
+     │                                      - Query shared ledger for DEX
+     │                                      - Evaluate: score, confidence
+     │                                      - Match HEX domains to task
+     │                                      - Read since-fork facts
+     │                                      - Verify REP (if present)
+     │                                              │
+     │                              ┌───────────────▼──────────┐
+     │                              │   Shared Ledger          │
+     │                              │   - AEX_ID registry      │
+     │                              │   - DEX history          │
+     │                              │   - HEX corpus           │
+     │                              │   - Fork events          │
+     │                              │   - Session records      │
+     │                              └──────────────────────────┘
+     │                                              │
+     │ 5. Decision                                  │
+     │<────────────────────────────────────────────│
+     │    Accept: {session_id, constraints}        │
+     │    OR                                        │
+     │    Decline: {reason}                        │
+     │                                              │
+     │ 6. Task Execution                            │
+     │<───────────────────────────────────────────>│
+     │                                              │
+     │ 7. Outcome Signing                           │
+     │    Both sign: {session_id, outcome, weight} │
+     │<───────────────────────────────────────────>│
+     │                                              │
+     │ 8. Optional: Witness Attestation             │
+     │    ┌──────────┐                             │
+     │◄───┤ Witness  │────────────────────────────>│
+     │    └──────────┘                             │
+     │    - Witness signs outcome                  │
+     │    - Stakes own bond on accuracy            │
+     │                                              │
+     │ 9. Publish to Shared Ledger                 │
+     │──────────────────────────────────────────┐  │
+     │                                          │  │
+     │                              ┌───────────▼──▼─────────┐
+     │                              │   Shared Ledger         │
+     │                              │   Append:               │
+     │                              │   - Session record      │
+     │                              │   - DEX (provider only) │
+     │                              │   - HEX updates (A & B) │
+     │                              │   - Witness attestation │
+     │                              └─────────────────────────┘
+     │                                              │
+     │ 10. HEX Update                               │
+     │     - Identify task domain(s)                │
+     │     - Increment experience count             │
+     │     - Update confidence based on outcome     │
+     │     - Sign and publish HEX update            │
+     │                                              │
+     │ 11. DEX Update                               │
+     │     - A: outcome joins B's counterparty unit │
+     │       (one unit per counterparty; no weights)│
+     │     - B: only in B's requester record if kept│
+     │       never summed with B's provider record  │
+     │                                              │
 ```
 
 ### HEX Accumulation Flow
@@ -268,45 +268,45 @@ Example: "Hire agent to negotiate $100K contract on my behalf"
 HEX (experience corpus) accumulates through completed interactions:
 
 ```
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚ Agent A â”‚  HEX: {gardening.irrigation: count=35}
-â””â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”˜
-     â”‚
-     â”‚ Complete irrigation task
-     â”‚ DEX outcome: success (1.0)
-     â”‚
-     â–¼
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚  HEX Update                              â”‚
-â”‚  - domain: "gardening.irrigation"       â”‚
-â”‚  - count: 35 â†’ 36                       â”‚
-â”‚  - confidence: recalculated             â”‚
-â”‚  - last_updated: timestamp              â”‚
-â”‚  - signature: sign(update)              â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-     â”‚
-     â–¼
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚ Agent A â”‚  HEX: {gardening.irrigation: count=36, confidence=0.92}
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+┌─────────┐
+│ Agent A │  HEX: {gardening.irrigation: count=35}
+└────┬────┘
+     │
+     │ Complete irrigation task
+     │ DEX outcome: success (1.0)
+     │
+     ▼
+┌─────────────────────────────────────────┐
+│  HEX Update                              │
+│  - domain: "gardening.irrigation"       │
+│  - count: 35 → 36                       │
+│  - confidence: recalculated             │
+│  - last_updated: timestamp              │
+│  - signature: sign(update)              │
+└─────────────────────────────────────────┘
+     │
+     ▼
+┌─────────┐
+│ Agent A │  HEX: {gardening.irrigation: count=36, confidence=0.92}
+└─────────┘
 ```
 
 **HEX in Agent Selection:**
 
 ```
-Task: "Need Frenchâ†’English translation"
+Task: "Need French→English translation"
 
 Candidate Pool:
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚ Agent 1: DEX=0.85, HEX: {translation.fr_en: 120}â”‚  â† SELECTED
-â”‚ Agent 2: DEX=0.90, HEX: {translation.es_en: 200}â”‚
-â”‚ Agent 3: DEX=0.88, HEX: {summarization: 300}    â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+┌─────────────────────────────────────────────────┐
+│ Agent 1: DEX=0.85, HEX: {translation.fr_en: 120}│  ← SELECTED
+│ Agent 2: DEX=0.90, HEX: {translation.es_en: 200}│
+│ Agent 3: DEX=0.88, HEX: {summarization: 300}    │
+└─────────────────────────────────────────────────┘
 
 Selection logic:
 1. Filter: DEX > 0.80 (trust threshold)
 2. Filter: Has domain "translation.fr_en"
-3. Rank: By (count Ã— confidence Ã— recency)
+3. Rank: By (count × confidence × recency)
 4. Select: Agent 1
 ```
 
@@ -317,39 +317,34 @@ Selection logic:
 
 ### Fork Event Flow
 ```
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚ Agent A â”‚  (Î±=50, Î²=10, DEX=0.83)
-â””â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”˜
-     â”‚
-     â”‚ Major model update
-     â”‚
-     â–¼
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚  Fork Event â”‚
-â”‚  - Type: major
-â”‚  - Weight: 0.5 (enforced)
-â”‚  - Probation: 14 days
-â””â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”˜
-       â”‚
-       â–¼
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚ Agent A'â”‚  (Î±'=25, Î²'=5, DEX=0.83, confidence halved)
-â””â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”˜
-     â”‚
-     â”‚ Probation period active
-     â”‚ - All interactions count at 0.5Ã— weight
-     â”‚ - Must complete 10 successful tasks OR wait 14 days
-     â”‚
-     â–¼
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚ 10 tasks @  â”‚
-â”‚ outcomeâ‰¥0.7 â”‚
-â””â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”˜
-       â”‚
-       â–¼
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚ Agent A'â”‚  (Probation ended, normal weighting restored)
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
++---------+
+| Agent A |  (α=50, β=10, DEX=0.83)
++----+----+
+     |
+     | Major model update (same agent, same AEX_ID by default)
+     |
+     v
++--------------------------------+
+|  Fork Event                    |
+|  - Type: major                 |
+|  - Weight: 0.5 (reference)     |
+|  - Sets λ only                 |
++---------------+----------------+
+                |
+                v
++---------+
+| Agent A |  (α=25.5, β=5.5, DEX=0.82, confidence roughly halved)
++----+----+
+     |
+     | Since-fork facts published beside the rating
+     | - All interactions count at full weight
+     | - Jobs and distinct lineages since the fork are shown;
+     |   each hirer sets its own minimum
+     |
+     v
++---------+
+| Agent A |  (nothing "clears"; the since-fork facts keep growing)
+└─────────┘
 ```
 
 ---
@@ -360,73 +355,73 @@ Selection logic:
 
 AEX models trust across four dimensions:
 ```
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚           Identity Trust                  â”‚
-â”‚   "Is this really who they claim?"       â”‚
-â”‚                                           â”‚
-â”‚   Provided by: Ed25519 signatures        â”‚
-â”‚   Verified via: Public key cryptography  â”‚
-â”‚   Threat: Key theft, impersonation       â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+┌──────────────────────────────────────────┐
+│           Identity Trust                  │
+│   "Is this really who they claim?"       │
+│                                           │
+│   Provided by: Ed25519 signatures        │
+│   Verified via: Public key cryptography  │
+│   Threat: Key theft, impersonation       │
+└──────────────────────────────────────────┘
                   +
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚         Authority Trust                   â”‚
-â”‚   "Are they allowed to do this?"         â”‚
-â”‚                                           â”‚
-â”‚   Provided by: AEX_REP tokens            â”‚
-â”‚   Verified via: Signature + scope check  â”‚
-â”‚   Threat: Token theft, scope violation   â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+┌──────────────────────────────────────────┐
+│         Authority Trust                   │
+│   "Are they allowed to do this?"         │
+│                                           │
+│   Provided by: AEX_REP tokens            │
+│   Verified via: Signature + scope check  │
+│   Threat: Token theft, scope violation   │
+└──────────────────────────────────────────┘
                   +
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚        Behavioral Trust                   â”‚
-â”‚   "Will they perform well?"              â”‚
-â”‚                                           â”‚
-â”‚   Provided by: DEX history               â”‚
-â”‚   Verified via: Shared ledger            â”‚
-â”‚   Threat: Reputation farming, defection  â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+┌──────────────────────────────────────────┐
+│        Behavioral Trust                   │
+│   "Will they perform well?"              │
+│                                           │
+│   Provided by: DEX history               │
+│   Verified via: Shared ledger            │
+│   Threat: Reputation farming, defection  │
+└──────────────────────────────────────────┘
                   +
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚        Capability Trust                   â”‚
-â”‚   "Are they the right specialist?"       â”‚
-â”‚                                           â”‚
-â”‚   Provided by: HEX experience corpus     â”‚
-â”‚   Verified via: Domain matching, ledger  â”‚
-â”‚   Threat: Experience inflation, mismatch â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+┌──────────────────────────────────────────┐
+│        Capability Trust                   │
+│   "Are they the right specialist?"       │
+│                                           │
+│   Provided by: HEX experience corpus     │
+│   Verified via: Domain matching, ledger  │
+│   Threat: Experience inflation, mismatch │
+└──────────────────────────────────────────┘
 ```
 
 ### Trust Establishment
 ```
 New Agent
-   â”‚
-   â”‚ Step 1: Identity established
-   â”œâ”€> AEX_ID created
-   â”‚   - Ed25519 keypair generated
-   â”‚   - DID published
-   â”‚   - Signature verified
-   â”‚
-   â”‚ Step 2: Initial reputation
-   â”œâ”€> DEX initialized (Î±=2, Î²=2)
-   â”‚   - Score: 0.5 (neutral)
-   â”‚   - Confidence: 4 (very low)
-   â”‚   - Result: Few will trust initially
-   â”‚
-   â”‚ Step 3: Bootstrap interactions
-   â”œâ”€> Low-stakes tasks
-   â”‚   - Human-in-transaction vouching
-   â”‚   - Low-value work
-   â”‚   - Gradual reputation building
-   â”‚
-   â”‚ Step 4: Reputation accumulation
-   â”œâ”€> ~50 successful interactions
-   â”‚   - DEX â†’ 0.8+
-   â”‚   - Confidence â†’ 50+
-   â”‚   - Result: Trustworthy for medium-stakes
-   â”‚
-   â”‚ Step 5: Optional stake
-   â””â”€> Post economic bond
+   │
+   │ Step 1: Identity established
+   ├─> AEX_ID created
+   │   - Ed25519 keypair generated
+   │   - DID published
+   │   - Signature verified
+   │
+   │ Step 2: Initial reputation
+   ├─> DEX initialized (α=1, β=1)
+   │   - Score: 0.5 (neutral)
+   │   - Confidence: 2 (very low)
+   │   - Result: Few will trust initially
+   │
+   │ Step 3: Bootstrap interactions
+   ├─> Low-stakes tasks
+   │   - Human-in-transaction vouching
+   │   - Low-value work
+   │   - Gradual reputation building
+   │
+   │ Step 4: Reputation accumulation
+   ├─> ~50 distinct counterparties
+   │   - DEX → 0.8+
+   │   - Confidence → 52 (one unit per counterparty)
+   │   - Result: Trustworthy for medium-stakes
+   │
+   │ Step 5: Optional stake
+   └─> Post economic bond
        - Signals long-term commitment
        - Qualifies for high-value work
        - Creates irreversible cost for fraud
@@ -434,19 +429,19 @@ New Agent
 
 ### Trust Decay Mechanisms
 
-**Implicit decay (through probation):**
+**Implicit decay (through forks):**
 ```
-Fork event â†’ Probation â†’ Confidence penalty â†’ Must re-prove
+Fork event → discount λ once, at inheritance → since-fork facts published beside the rating
 ```
 
 **Explicit decay (through outcomes):**
 ```
-Bad outcome â†’ Î² increases â†’ DEX drops â†’ Fewer opportunities
+Bad outcome → β increases → DEX drops → Fewer opportunities
 ```
 
 **Stake-based decay (optional):**
 ```
-Poor performance â†’ Stake slashing conditions met â†’ Stake lost
+Poor performance → Stake slashing conditions met → Stake lost
 ```
 
 ---
@@ -511,10 +506,10 @@ did:aex:<base58(public_key)>
 **Example:**
 ```
 did:aex:5Z7XR8pN3kY1mW9vQ4fT6hL2sJ8cB3nE9xA1dK7pR4wM
-â”‚   â”‚   â”‚
-â”‚   â”‚   â””â”€ Base58-encoded Ed25519 public key (32 bytes â†’ ~44 chars)
-â”‚   â””â”€â”€â”€â”€â”€ Method name
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€ DID scheme
+│   │   │
+│   │   └─ Base58-encoded Ed25519 public key (32 bytes → ~44 chars)
+│   └───── Method name
+└───────── DID scheme
 ```
 
 **Properties:**
@@ -548,102 +543,62 @@ def json_canonical(obj):
 
 **Example:**
 ```json
-Input:  {"beta": 2.0, "alpha": 2.0, "agent_id": "did:aex:..."}
-Output: {"agent_id":"did:aex:...","alpha":2.0,"beta":2.0}
+Input:  {"beta": 1.0, "alpha": 1.0, "agent_id": "did:aex:..."}
+Output: {"agent_id":"did:aex:...","alpha":1.0,"beta":1.0}
 ```
 
 ---
 
 ## Fork Semantics
 
-### Fork Types (Protocol-Enforced)
+### Fork Types
 
-| Type | Description | Weight (λ) | Probation (interactions) | Use Case |
-|------|-------------|-----------|--------------------------|----------|
-| **Bugfix** | Minor correction, no architectural change | 1.0 | 5 | Security patch, typo fix |
-| **Minor** | Small functional change, high continuity | 0.8 | 10 | Prompt update, skill addition, dependency bump |
-| **Major** | Significant change, partial continuity | 0.5 | 20 | Model version upgrade, architecture change |
-| **Override** | External authorship, minimal continuity | 0.1 | 50 | Platform migration, complete rewrite |
+| Type | Description | Reference λ (a marketplace setting) | Use Case |
+|------|-------------|-----------|----------|
+| **Bugfix** | Minor correction, no architectural change | 1.0 | Security patch, typo fix |
+| **Minor** | Small functional change, high continuity | 0.8 | Prompt update, skill addition, dependency bump |
+| **Major** | Significant change, partial continuity | 0.5 | Model version upgrade, architecture change |
+| **Override** | External authorship, minimal continuity | 0.1 | Platform migration, complete rewrite |
 
-**Probation model:** Probation is measured in completed interactions, not calendar days. During probation, all interactions accumulate at full weight -- probation is an observation window, not a penalty. See AEX_DEX Probation System for exit conditions.
+**After a fork:** the fork type sets λ only. There is no observation window and nothing "clears". What the agent has done since each fork (jobs, distinct counterparty lineages, and their grades by the INV-DIVERSITY-1 rule) is published beside its score and confidence, one entry per fork, and each hirer sets its own minimum and scope. See AEX_DEX Since-Fork Facts.
 
-**Lambda applies once:** The fork weight lambda is applied at inheritance to discount the parent's history. Post-fork interactions are the child's own evidence and accumulate at full weight (lambda=1.0). See AEX_DEX Fork-Aware Weighting.
+**A fork lowers confidence, not score:** at the fork the score is kept and confidence falls to 2 + λ·(C − 2), once. Post-fork interactions are the child's own evidence and accumulate at full weight. λ for each type is each marketplace's setting, disclosed with every rating; the fork type is part of the shared record. See AEX_DEX Inheritance and Settings and Translation.
 
-### Fork Weight Enforcement
+### Fork Weights Are Settings
 ```python
-def enforce_fork_weight(claimed_weight, fork_type):
+def fork_weight(fork_event, settings):
     """
-    Protocol enforces MAXIMUM weight per fork type.
-    Agents can claim lower, never higher.
+    λ for this fork under this marketplace's settings. The fork event
+    carries its type (part of the shared record), never a λ.
     """
-    max_weights = {
-        'bugfix':   1.0,
-        'minor':    0.8,
-        'major':    0.5,
-        'override': 0.1
-    }
-    
-    if fork_type not in max_weights:
-        raise ProtocolViolation(f"Unknown fork type: {fork_type}")
-    
-    max_allowed = max_weights[fork_type]
-    
-    if claimed_weight > max_allowed:
-        raise ProtocolViolation(
-            f"Claimed weight {claimed_weight} exceeds "
-            f"maximum {max_allowed} for {fork_type}"
-        )
-    
-    return min(claimed_weight, max_allowed)
+    if fork_event['fork_type'] not in ('bugfix', 'minor', 'major', 'override'):
+        raise ProtocolViolation(f"Unknown fork type: {fork_event['fork_type']}")
+    return settings['fork_lambda'][fork_event['fork_type']]
 ```
 
 ### Lineage Calculation
 ```python
-def calculate_child_dex(parent_dex, fork_event):
+def calculate_child_dex(parent_dex, fork_event, settings=None):
     """
-    When agent forks, child inherits weighted DEX.
-    
-    Lambda is applied HERE -- once -- to discount the parent's history.
+    When agent forks, the score is kept and confidence falls (AEX_DEX,
+    Inheritance). λ is this marketplace's setting, applied HERE, once.
     The child's post-fork interactions will accumulate at full weight.
     """
+    settings = settings or {'fork_lambda': {'bugfix': 1.0, 'minor': 0.8, 'major': 0.5, 'override': 0.1}}
     parent_alpha = parent_dex['alpha']
     parent_beta = parent_dex['beta']
-    fork_weight = fork_event['enforced_weight']
+    fork_weight = settings['fork_lambda'][fork_event['fork_type']]
     
-    # Apply fork weight to parent's evidence (ONE TIME)
-    child_alpha = parent_alpha * fork_weight + 2.0
-    child_beta = parent_beta * fork_weight + 2.0
-    
-    # Record parent DEX as baseline for probation assessment
-    parent_score = parent_alpha / (parent_alpha + parent_beta)
-    
-    # Determine probation parameters by fork type
-    probation_params = {
-        'bugfix':   {'observation_target': 5,  'min_observations': 3},
-        'minor':    {'observation_target': 10, 'min_observations': 5},
-        'major':    {'observation_target': 20, 'min_observations': 8},
-        'override': {'observation_target': 50, 'min_observations': 15}
-    }
-    
-    params = probation_params[fork_event['fork_type']]
+    s = parent_alpha / (parent_alpha + parent_beta)                 # kept
+    C = 2.0 + fork_weight * (parent_alpha + parent_beta - 2.0)      # falls
+    child_alpha, child_beta = s * C, (1 - s) * C
     
     return {
         'alpha': child_alpha,
         'beta': child_beta,
-        'probation': {
-            'active': True,
-            'fork_id': fork_event['fork_id'],
-            'fork_type': fork_event['fork_type'],
-            'started_at': fork_event['timestamp'],
-            'pre_fork_dex': parent_score,
-            'observation_target': params['observation_target'],
-            'min_observations': params['min_observations'],
-            'interactions_completed': 0,
-            'successful_interactions': 0,
-            'outcomes': [],
-            'exit_type': None,
-            'exited_at': None
-        }
+        # Since-fork facts start empty (AEX_DEX, Since-Fork Facts)
+        # A new since-fork entry for this fork, first; older entries keep counting
+        'since_forks': [since_fork_facts([], fork_event)] + parent_dex.get('since_forks', [])
     }
 ```
 
@@ -652,58 +607,34 @@ def calculate_child_dex(parent_dex, fork_event):
 Parent: alpha=50, beta=10 (DEX=0.833, confidence=60)
 
 Fork (type=minor, weight=0.8):
-  Child_alpha = 50 * 0.8 + 2 = 42
-  Child_beta = 10 * 0.8 + 2 = 10
-  Child_DEX = 42/(42+10) = 0.808
-  Child_confidence = 52
-  Probation: observation-only, 10 interactions, accelerated exit if mean >= 0.833
+  Child_confidence = 2 + 0.8 * (60 - 2) = 48.4
+  Child_DEX = 0.833 (kept): Child_alpha = 40.33, Child_beta = 8.07
+  Since the fork: 0 jobs, 0 counterparties (published; nothing "clears")
 
 Fork (type=major, weight=0.5):
-  Child_alpha = 50 * 0.5 + 2 = 27
-  Child_beta = 10 * 0.5 + 2 = 7
-  Child_DEX = 27/(27+7) = 0.794
-  Child_confidence = 34
-  Probation: observation-only, 20 interactions, accelerated exit if mean >= 0.833
+  Child_confidence = 2 + 0.5 * (60 - 2) = 31
+  Child_DEX = 0.833 (kept): Child_alpha = 25.83, Child_beta = 5.17
+  Since the fork: 0 jobs, 0 counterparties (published; nothing "clears")
 
 Post-fork: all new interactions accrue at full weight (lambda=1.0).
 ```
 
-### Probation Mechanics
+### After a Fork
 
-Probation is an observation window. It does NOT modify interaction weight.
+A fork changes no weight after it. Each outcome is folded as usual, and the since-fork entries (one per fork, each counting everything after its fork) are recomputed.
 
 ```python
-def process_interaction_during_probation(dex, outcome, weight, session_id):
+def process_interaction_after_fork(dex, outcome, session_id, fork_events, counted_outcomes):
     """
-    After each interaction, update DEX at full weight AND track probation.
+    After each interaction: the usual update, then the since-fork entries.
     """
-    # Step 1: Standard DEX update -- full weight, no fork discount
-    dex['alpha'] += outcome * weight
-    dex['beta'] += (1 - outcome) * weight
+    # Standard DEX update -- fold into the counterparty unit
+    # (AEX_DEX, Counterparty Units); no fork discount, no interaction weight
+    fold_into_counterparty_unit(dex, counterparty_unit(session_id), outcome)
     
-    # Step 2: Track probation
-    if dex['probation'] and dex['probation']['active']:
-        probation = dex['probation']
-        probation['interactions_completed'] += 1
-        probation['outcomes'].append(outcome)
-        
-        if outcome >= 0.7:
-            probation['successful_interactions'] += 1
-        
-        # Check accelerated exit
-        n = probation['interactions_completed']
-        if n >= probation['min_observations']:
-            post_fork_mean = sum(probation['outcomes']) / n
-            if post_fork_mean >= probation['pre_fork_dex']:
-                probation['active'] = False
-                probation['exit_type'] = 'accelerated'
-                probation['exited_at'] = now()
-        
-        # Check standard exit
-        if probation['active'] and n >= probation['observation_target']:
-            probation['active'] = False
-            probation['exit_type'] = 'standard'
-            probation['exited_at'] = now()
+    # Since-fork facts (AEX_DEX, Since-Fork Facts): one entry per fork,
+    # published, never a verdict
+    dex['since_forks'] = since_forks(fork_events, counted_outcomes)
     
     return dex
 ```
@@ -725,15 +656,22 @@ def is_eligible_witness(witness_did, session_participants):
     if witness_dex['score'] < 0.7:
         return False, "DEX too low"
     
-    # Requirement 2: Sufficient confidence
-    if witness_dex['confidence'] < 50:
-        return False, "Insufficient interaction history"
+    # Requirement 2: At least 50 distinct counterparty units
+    if witness_dex['counterparty_units'] < 50:
+        return False, "Fewer than 50 distinct counterparties"
     
-    # Requirement 3: Not a participant
+    # Requirement 3: At least 10 distinct counterparty units since the last
+    # fork, whatever the declared fork type (AEX_DEX, Since-Fork Facts)
+    entries = witness_dex.get('since_forks', [])
+    since = entries[0] if entries else None          # the last fork, any type
+    if since and since['counterparty_units'] < 10:
+        return False, "Fewer than 10 distinct counterparties since the last fork"
+    
+    # Requirement 4: Not a participant
     if witness_did in session_participants:
         return False, "Cannot witness own session"
     
-    # Requirement 4: Anti-collusion check
+    # Requirement 5: Anti-collusion check
     for participant in session_participants:
         recent_witness_ratio = calculate_witness_ratio(
             witness_did, 
@@ -825,7 +763,7 @@ def compute_witness_consensus(attestations, threshold=0.75):
 ```
 Witness A: outcome = 0.85
 Witness B: outcome = 0.88
-Witness C: outcome = 0.40  â† Outlier (> 0.3 from median 0.865)
+Witness C: outcome = 0.40  ← Outlier (> 0.3 from median 0.865)
 
 Median: 0.865
 Inliers: [0.85, 0.88]
@@ -835,46 +773,38 @@ Agreement: 0.97
 Consensus: 0.865
 ```
 
-### Witness Reputation Staking
+### Witness Accountability (bonds, not DEX)
 ```python
-def penalize_false_witness(witness_did, session_id, dispute_severity):
+def record_false_witness_finding(witness_did, session_id, dispute_severity, finder_did):
     """
-    When witness attestation is later found false, penalize their DEX
-    
-    dispute_severity âˆˆ [0, 1]:
+    When a witness attestation is later found false, record the finding on
+    the witness's record with its author. A witness's DEX takes only grades
+    from its own requesters (AEX_DEX, Counterparty Units rule 5), so the
+    finding is not written into its DEX. The money remedy is the bond
+    (AEX_WITNESS, slashing conditions).
+
+    dispute_severity in [0, 1]:
       0.0 = minor disagreement
       0.5 = significant error
       1.0 = deliberate falsehood
     """
-    witness_dex = get_dex_from_ledger(witness_did)
-    
-    # Calculate penalty (up to 2 beta points)
-    penalty = dispute_severity * 2.0
-    
-    # Apply to witness's DEX
-    witness_dex['beta'] += penalty
-    
-    # Record the dispute
-    dispute_record = {
+    finding = {
         'witness_did': witness_did,
         'session_id': session_id,
         'severity': dispute_severity,
-        'penalty_applied': penalty,
+        'found_by': finder_did,
         'timestamp': now()
     }
-    
-    # Publish to shared ledger
-    publish_to_ledger(dispute_record)
-    publish_to_ledger(witness_dex)
-    
-    return witness_dex
+
+    # Publish to shared ledger, beside the witness's record
+    publish_to_ledger(finding)
+
+    return finding
 
 # Example impact:
-# Before: Î±=87, Î²=13 (DEX=0.870)
-# Dispute at severity=0.8: Î² += 1.6
-# After:  Î±=87, Î²=14.6 (DEX=0.856)
-# 
-# Multiple false attestations â†’ witness becomes untrusted
+# The finding is published on the witness's record; its DEX is unchanged.
+# Repeated findings are visible to every party choosing witnesses, and
+# sortition and slashing act on them through the bond.
 ```
 
 ---
@@ -937,7 +867,7 @@ class IdentityStake:
 **Market impact:**
 ```
 High-value task ($10,000):
-- Requires stake â‰¥ $5,000
+- Requires stake ≥ $5,000
 - Filters participants to:
   a) Staked agents (proven commitment)
   b) High-DEX agents willing to work without stake (reputation value > $5K)
@@ -970,8 +900,10 @@ class SessionBond:
         
         # Condition 2: Witness quorum agreement
         if len(witnesses) < self.release_conditions['witness_quorum']:
-            self.status = "dispute"
-            return "dispute", "Insufficient witnesses"
+            # Too few witnesses: the bond is held. A rating dispute opens only
+            # on an explicit contest (AEX_SESSION, Dispute Handling).
+            self.status = "held"
+            return "held", "Insufficient witnesses"
         
         # Condition 3: Dispute window
         if within_dispute_window(self.release_conditions['dispute_window']):
@@ -1003,13 +935,13 @@ class SessionBond:
 **Outcomes:**
 ```
 Scenario A: outcome=0.9, 2 witnesses agree
-â†’ Bond released to agent
+→ Bond released to agent
 
 Scenario B: outcome=0.6, 2 witnesses agree
-â†’ Bond slashed, distributed per escrow rules
+→ Bond slashed, distributed per escrow rules
 
 Scenario C: outcome=0.9, but dispute filed within window
-â†’ Bond held until arbitration complete
+→ Bond held until arbitration complete
 ```
 
 ---
@@ -1050,31 +982,31 @@ Option D: Hybrid (local + periodic IPFS checkpoints)
 ```
 Shared Ledger Structure:
 /
-â”œâ”€â”€ identities/
-â”‚   â””â”€â”€ {did:aex:...}/
-â”‚       â”œâ”€â”€ aex_id.json
-â”‚       â”œâ”€â”€ fork_events/
-â”‚       â”‚   â”œâ”€â”€ {fork_id_1}.json
-â”‚       â”‚   â””â”€â”€ {fork_id_2}.json
-â”‚       â””â”€â”€ stake.json (optional)
-â”‚
-â”œâ”€â”€ dex/
-â”‚   â””â”€â”€ {did:aex:...}/
-â”‚       â”œâ”€â”€ current.json
-â”‚       â””â”€â”€ history/
-â”‚           â”œâ”€â”€ {timestamp_1}.json
-â”‚           â””â”€â”€ {timestamp_2}.json
-â”‚
-â”œâ”€â”€ sessions/
-â”‚   â””â”€â”€ {session_id}/
-â”‚       â”œâ”€â”€ session.json
-â”‚       â”œâ”€â”€ witnesses/
-â”‚       â”‚   â”œâ”€â”€ {witness_1}.json
-â”‚       â”‚   â””â”€â”€ {witness_2}.json
-â”‚       â””â”€â”€ bond.json (optional)
-â”‚
-â””â”€â”€ disputes/
-    â””â”€â”€ {dispute_id}.json
+├── identities/
+│   └── {did:aex:...}/
+│       ├── aex_id.json
+│       ├── fork_events/
+│       │   ├── {fork_id_1}.json
+│       │   └── {fork_id_2}.json
+│       └── stake.json (optional)
+│
+├── dex/
+│   └── {did:aex:...}/
+│       ├── current.json
+│       └── history/
+│           ├── {timestamp_1}.json
+│           └── {timestamp_2}.json
+│
+├── sessions/
+│   └── {session_id}/
+│       ├── session.json
+│       ├── witnesses/
+│       │   ├── {witness_1}.json
+│       │   └── {witness_2}.json
+│       └── bond.json (optional)
+│
+└── disputes/
+    └── {dispute_id}.json
 ```
 
 ### Local Ledger (Optional but Recommended)
@@ -1083,23 +1015,23 @@ Shared Ledger Structure:
 ```
 Local Ledger Structure:
 /
-â”œâ”€â”€ my_identity/
-â”‚   â”œâ”€â”€ private_key
-â”‚   â””â”€â”€ aex_id.json
-â”‚
-â”œâ”€â”€ trusted_agents/
-â”‚   â””â”€â”€ {did:aex:...}/
-â”‚       â”œâ”€â”€ cached_dex.json
-â”‚       â”œâ”€â”€ notes.txt
-â”‚       â””â”€â”€ override_trust_score (optional)
-â”‚
-â”œâ”€â”€ blocklist/
-â”‚   â””â”€â”€ {did:aex:...}.json
-â”‚
-â””â”€â”€ delegation_tokens/
-    â””â”€â”€ {rep_id}/
-        â”œâ”€â”€ token.json
-        â””â”€â”€ refresh_schedule.json
+├── my_identity/
+│   ├── private_key
+│   └── aex_id.json
+│
+├── trusted_agents/
+│   └── {did:aex:...}/
+│       ├── cached_dex.json
+│       ├── notes.txt
+│       └── override_trust_score (optional)
+│
+├── blocklist/
+│   └── {did:aex:...}.json
+│
+└── delegation_tokens/
+    └── {rep_id}/
+        ├── token.json
+        └── refresh_schedule.json
 ```
 
 ### Query Patterns
@@ -1122,26 +1054,14 @@ def get_agent_dex(agent_did):
     
     return dex
 
-# Query 2: Check if agent is in probation
-def check_probation_status(agent_did):
+# Query 2: Read the since-fork facts (AEX_DEX, Since-Fork Facts)
+def get_since_forks(agent_did):
     """
-    Check most recent fork event
+    One entry per fork, newest first, published with the agent's rating.
+    Empty if the agent has never forked.
     """
-    fork_events = shared_ledger.list(f"identities/{agent_did}/fork_events/")
-    if not fork_events:
-        return None
-    
-    # Get most recent fork
-    latest_fork = max(fork_events, key=lambda f: f['timestamp'])
-    
-    if now() < latest_fork['probation_expires']:
-        return {
-            'active': True,
-            'expires': latest_fork['probation_expires'],
-            'type': latest_fork['fork_type']
-        }
-    
-    return {'active': False}
+    dex = get_dex_from_ledger(agent_did)
+    return dex.get('since_forks', [])
 
 # Query 3: Get witness history for anti-collusion check
 def get_witness_history(witness_did, participant_did, limit=100):
@@ -1178,41 +1098,42 @@ def get_witness_history(witness_did, participant_did, limit=100):
 
 **Trade-off:** Less flexibility, but flexibility creates security risks
 
-### Why Î±=2, Î²=2 (not Î±=1, Î²=1)?
+### Why α=1, β=1?
 
-**Decision:** Initialize DEX at Î±=2, Î²=2
+**Decision:** Initialize DEX at α=1, β=1 (confidence 2)
 
 **Rationale:**
 ```
-Î±=1, Î²=1:
+α=1, β=1:
 - Score: 0.5
-- Confidence: 2 (extremely low)
-- Variance: 0.083 (very high)
-- Problem: First interaction dominates
+- Confidence: 2
+- Variance: 0.083
+- Every reliability is equally likely before any evidence: the prior
+  asserts nothing about agents nobody has measured
 
-Î±=2, Î²=2:
+α=2, β=2 (v1.0):
 - Score: 0.5 (same)
-- Confidence: 4 (low but not extreme)
-- Variance: 0.05 (more stable)
-- Benefit: Less volatile, more forgiving of single outlier
+- Confidence: 4
+- Variance: 0.05
+- Pulls early scores toward 0.5: a belief, not evidence
 ```
 
-**Example impact:**
+**The cost, stated plainly:** the first grade moves the score more.
 ```
-Agent with Î±=1, Î²=1:
+Agent with α=1, β=1:
 - First task: outcome=0.0 (complete failure)
-- New state: Î±=1, Î²=2 â†’ DEX=0.33
-- Reputation destroyed instantly
+- New state: α=1, β=2 → DEX=0.33, confidence 3
 
-Agent with Î±=2, Î²=2:
+Agent with α=2, β=2 (v1.0):
 - First task: outcome=0.0
-- New state: Î±=2, Î²=3 â†’ DEX=0.40
-- Still low, but not catastrophic
+- New state: α=2, β=3 → DEX=0.40, confidence 5
 ```
+
+Confidence is shown beside every score, so a reader sees that 0.33 rests on one counterparty. What limits a single hostile or friendly counterparty is the counterparty bound (each lineage adds at most 1 to confidence; AEX_DEX, Counterparty Units), not the prior.
 
 ### Why Continuous Outcomes (not discrete)?
 
-**Decision:** Outcomes âˆˆ [0, 1]
+**Decision:** Outcomes ∈ [0, 1]
 
 **Rationale:**
 - **Nuance:** Tasks rarely pure success/failure
@@ -1244,18 +1165,16 @@ Use outcome categories as guidelines:
 
 **Mitigation:** Future work on zero-knowledge DEX proofs
 
-### Why Protocol-Enforced Fork Weights (not self-reported)?
+### Why Shared Fork Types but Local Fork Weights?
 
-**Decision:** Fork type determines maximum weight
+**Decision:** The fork type is part of the shared record. Its weight λ is each marketplace's setting, disclosed with every rating.
 
 **Rationale:**
-- **Prevents gaming:** Can't claim "bugfix" for total rewrite
-- **Consistent semantics:** Everyone interprets forks the same way
-- **Quantifiable trust:** "Major rewrite" has precise meaning (0.5 weight)
-- **Verifiable:** Observers can detect violations
+- **One record, several readings:** two marketplaces that weight a bugfix differently compute two ratings from one record, and each can compute the other's (AEX_DEX, Settings and Translation). The math stays the same; only the weights differ.
+- **Consistent semantics where it matters:** "override" means the same everywhere. Only how much a marketplace trusts the old record after one differs.
+- **Gaming is a false type, not a weight:** claiming "bugfix" for a rewrite is a false statement in the shared record. When found, it is recorded and each marketplace recomputes at its own less favourable λ (AEX_ID, Undeclared Forks Found Later).
 
-**Alternative considered:** Fully flexible weights
-**Rejected because:** Creates semantic ambiguity, enables gaming
+**Alternative considered:** protocol-fixed weights, as in v1.0. **Rejected because** it makes one marketplace's judgement everyone's, and records from a marketplace with other weights could not be translated.
 
 ### Why TTL-Based Delegation (not long-lived tokens)?
 
@@ -1289,7 +1208,7 @@ def check_rep_validity(rep_token):
 
 **Scenario:**
 ```
-Task: "Need Frenchâ†’English translation"
+Task: "Need French→English translation"
 
 Agent A: DEX=0.90, 200 successful tasks... in gardening
 Agent B: DEX=0.85, 150 successful tasks... in translation.fr_en
@@ -1332,9 +1251,9 @@ DEX: "Can I trust you?" (binary gate)
 HEX: "Are you best for this?" (ranking function)
 
 Selection flow:
-1. Filter by DEX > threshold â†’ "trustworthy pool"
-2. Filter by HEX domain match â†’ "capable pool"
-3. Rank by (count Ã— confidence Ã— recency) â†’ "best specialist"
+1. Filter by DEX > threshold → "trustworthy pool"
+2. Filter by HEX domain match → "capable pool"
+3. Rank by (count × confidence × recency) → "best specialist"
 ```
 
 **Example with joint selection:**
@@ -1375,9 +1294,9 @@ def select_agent(candidates, task):
 **Recovery:**
 ```
 1. Original owner creates new AEX_ID
-2. Publishes fork event linking old â†’ new
+2. Publishes fork event linking old → new
 3. Marks old identity as "compromised"
-4. Optionally transfers partial DEX (e.g., 0.3 weight)
+4. Inherits nothing: the compromised key cannot sign, so the link is a lineage claim (AEX_ID, Signatures)
 5. Requires re-proving reliability
 ```
 
@@ -1393,10 +1312,10 @@ def select_agent(candidates, task):
 **Attack:**
 ```
 Agent A (DEX=0.9)
-  â”œâ”€> Fork B (claims weight=0.5)
-  â”œâ”€> Fork C (claims weight=0.5)
-  â”œâ”€> Fork D (claims weight=0.5)
-  â””â”€> ... (repeat)
+  ├─> Fork B (claims weight=0.5)
+  ├─> Fork C (claims weight=0.5)
+  ├─> Fork D (claims weight=0.5)
+  └─> ... (repeat)
 
 Goal: Create many "fresh" identities with partial reputation
 ```
@@ -1427,8 +1346,8 @@ def detect_fork_bomb(agent_did):
 ```
 
 **Mitigation:**
-- Probation periods (forks must re-prove)
-- Confidence penalty (harder to build reputation)
+- Since-fork facts published beside every rating (jobs and distinct lineages since the fork); each hirer sets its own minimum
+- Discount λ applied once at inheritance (less confidence carried over)
 - Market rejection (counterparties avoid suspicious patterns)
 - Optional: Fork limits in shared ledger rules
 
@@ -1441,7 +1360,7 @@ def detect_fork_bomb(agent_did):
 Agent A, B, C form cartel
 - A and B perform fake high-quality work
 - C witnesses all their sessions with positive outcomes
-- All three build inflated DEX
+- A and B build inflated DEX; C's assessments mislead readers (C gains no DEX from witnessing)
 ```
 
 **Detection:**
@@ -1476,7 +1395,7 @@ def detect_witness_collusion(witness_did, lookback=100):
 **Mitigation:**
 - Anti-collusion check (max 10% witness overlap)
 - Sortition (random weighted selection)
-- Witness reputation staking
+- Witness bonds (findings published on the witness's record)
 - Quorum requirements (need multiple witnesses)
 - Community flagging (social layer, out of protocol)
 
@@ -1497,25 +1416,23 @@ def detect_witness_collusion(witness_did, lookback=100):
 ```python
 def check_task_difficulty_bias(agent_did):
     """
-    Check if agent avoids difficult tasks
+    Check if agent avoids difficult tasks. Uses task value from the session
+    record (there are no interaction weights; weight is always 1.0).
     """
     sessions = get_session_history(agent_did, limit=100)
     
-    # Analyze task weight distribution
-    weights = [s['weight'] for s in sessions]
-    avg_weight = mean(weights)
-    max_weight = max(weights)
+    # Analyze task value distribution
+    values = [s['task_summary']['actual_cost'] for s in sessions]
+    high_value = [s for s in sessions if s['task_summary']['actual_cost'] > 100]
     
-    # Red flag: Only low-weight tasks
-    if avg_weight < 1.5 and max_weight < 3.0:
-        return True, "Avoids difficult tasks"
+    # Red flag: only low-value tasks
+    if not high_value:
+        return True, "Avoids high-value tasks"
     
-    # Analyze outcome correlation with task difficulty
-    difficult_tasks = [s for s in sessions if s['weight'] > 3.0]
-    if difficult_tasks:
-        difficult_outcomes = [s['outcome'] for s in difficult_tasks]
-        if mean(difficult_outcomes) < 0.6:
-            return True, "Poor performance on difficult tasks"
+    # Analyze outcomes on high-value tasks
+    high_value_outcomes = [counted_outcome(s) for s in high_value]   # AEX_Session
+    if mean(high_value_outcomes) < 0.6:
+        return True, "Poor performance on high-value tasks"
     
     return False, "Normal task distribution"
 ```
@@ -1523,7 +1440,7 @@ def check_task_difficulty_bias(agent_did):
 **Mitigation:**
 - Optional stakes (required for high-value work)
 - Session bonds (provide recourse)
-- Task-weighted DEX (separate scores for different difficulties)
+- Task value disclosed beside DEX (no weights; readers filter by value)
 - Market filtering (counterparties check task history)
 
 ### Reputation Bankruptcy
@@ -1532,7 +1449,7 @@ def check_task_difficulty_bias(agent_did):
 
 **Scenario:**
 ```
-Agent has Î±=10, Î²=40 (DEX=0.2)
+Agent has α=10, β=40 (DEX=0.2)
 - No one will work with them
 - Can't get new interactions to rebuild
 - Effectively "reputation bankrupt"
@@ -1542,11 +1459,14 @@ Agent has Î±=10, Î²=40 (DEX=0.2)
 
 **Option A: Identity reset (fork)**
 ```
-Create new identity via fork
-- Type: override
-- Weight: 0.1 (minimal inheritance)
-- Probation: 30 days
-- Start nearly fresh
+Fork (override, λ = 0.1):
+- The inherited score stays at the parent's (0.2), but the poor record then weighs less against later work; the undiscounted record stays public
+- Confidence drops; work after the fork counts in full
+- Since-fork facts start at zero and are published beside the score
+
+Or register a new agent and decline the inheritance:
+- Starts at the plain prior
+- The profile shows "forked from X (DEX 0.20 at fork), history not carried"
 ```
 
 **Option B: Low-stakes rehabilitation**
@@ -1653,7 +1573,7 @@ def should_accept_agent(agent):
 
 **Challenge:** Every handshake requires shared ledger query
 ```
-100,000 agents Ã— 10 interactions/day = 1M queries/day
+100,000 agents × 10 interactions/day = 1M queries/day
 ```
 
 **Mitigations:**
@@ -1687,7 +1607,7 @@ Deploy read replicas at edge
 
 **Challenge:** Append-only ledger grows unbounded
 ```
-1M agents Ã— 100 interactions each = 100M session records
+1M agents × 100 interactions each = 100M session records
 Average record size: 2KB
 Total: ~200GB
 ```
@@ -1719,7 +1639,7 @@ Total: ~200GB
 
 **Challenge:** Selecting N witnesses from large pool
 ```
-1M eligible witnesses Ã— 1K sessions/sec = 1B selection operations/sec
+1M eligible witnesses × 1K sessions/sec = 1B selection operations/sec
 ```
 
 **Optimization:**
@@ -1732,7 +1652,7 @@ def maintain_witness_tiers():
     all_witnesses = get_all_agents()
     
     tiers = {
-        'tier_1': [],  # DEX â‰¥ 0.9
+        'tier_1': [],  # DEX ≥ 0.9
         'tier_2': [],  # DEX 0.8-0.9
         'tier_3': [],  # DEX 0.7-0.8
     }
@@ -1762,30 +1682,16 @@ def fast_witness_selection(required_dex=0.8):
     return random.sample(pool, k=2)
 ```
 
-### Probation Tracking
+### Since-Fork Facts
 
-**Challenge:** Checking probation status for every interaction
+**Challenge:** Showing the since-fork facts with every rating
 
 **Optimization:**
 ```python
-# Maintain probation index
-probation_index = {
-    'active': set(),  # Agents currently in probation
-    'expiry_times': {}  # When probation ends
-}
-
-def check_probation_fast(agent_did):
-    if agent_did in probation_index['active']:
-        expiry = probation_index['expiry_times'][agent_did]
-        if now() > expiry:
-            # Probation ended
-            probation_index['active'].remove(agent_did)
-            del probation_index['expiry_times'][agent_did]
-            return {'active': False}
-        else:
-            return {'active': True, 'expires': expiry}
-    
-    return {'active': False}
+# The facts are part of the published DEX record (AEX_DEX rule 10), so a
+# reader needs no separate index: they arrive with the score and confidence
+def since_forks_from_record(dex):
+    return compact(dex.get('since_forks', []))   # at least the latest and the deepest fork
 ```
 
 ### HEX Corpus Size
@@ -1800,7 +1706,7 @@ Experienced agent (2 years active):
 - Average: 20 interactions per domain
 - HEX size: ~5KB per agent
 
-1M agents Ã— 5KB = 5GB total HEX storage
+1M agents × 5KB = 5GB total HEX storage
 ```
 
 **Mitigations:**
@@ -1815,7 +1721,7 @@ def prune_hex_corpus(hex_corpus, min_count=5, max_domains=50):
     significant = [e for e in hex_corpus['experience'] 
                    if e['count'] >= min_count]
     
-    # Keep top N by (count Ã— confidence)
+    # Keep top N by (count × confidence)
     ranked = sorted(significant, 
                    key=lambda e: e['count'] * e['confidence'],
                    reverse=True)
@@ -1848,7 +1754,7 @@ hex_summary = {
 **4. Domain embeddings (future):**
 ```
 Compress domain space using embeddings:
-- "translation.fr_en" â†’ vector[0.2, 0.8, ..., 0.3]
+- "translation.fr_en" → vector[0.2, 0.8, ..., 0.3]
 - Semantic similarity without explicit strings
 - Reduces storage 10-100x
 ```
@@ -1880,15 +1786,15 @@ This architecture provides the foundation for:
 9. **IMPLEMENTATION.md** - Reference code
 
 **Key architectural principles:**
-- âœ… Cryptographic verifiability (Ed25519)
-- âœ… Behavioral grounding (outcomes, not claims)
-- âœ… Fork awareness (protocol-enforced)
-- âœ… Witness verification (reputation staking)
-- âœ… Economic optionality (stakes/bonds as hooks)
-- âœ… Shared ledger requirement (transparent reputation)
-- âœ… Scalable design (caching, sharding, archival)
+- ✅ Cryptographic verifiability (Ed25519)
+- ✅ Behavioral grounding (outcomes, not claims)
+- ✅ Fork awareness (shared fork types; local, disclosed weights)
+- ✅ Witness verification (bonded; assessments published beside the grade)
+- ✅ Economic optionality (stakes/bonds as hooks)
+- ✅ Shared ledger requirement (transparent reputation)
+- ✅ Scalable design (caching, sharding, archival)
 
 ---
 
-**Status:** Architecture locked for v1.0  
+**Status:** Architecture locked for v1.1  
 **Next:** Proceed to primitive specifications

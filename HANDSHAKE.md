@@ -1,4 +1,4 @@
-# AEX Handshake Protocol v1.0
+# AEX Handshake Protocol v1.1
 ## Complete Interaction Protocol with Examples
 
 **Last Updated:** February 5, 2026
@@ -37,7 +37,7 @@ The AEX Handshake is the standard protocol for agent-to-agent interaction verifi
 > 3. Assessed each other's relevant experience (HEX)
 > 4. Checked authorization (if delegated)
 > 5. Created auditable session record
-> 6. Updated both DEX and HEX scores based on observed behavior
+> 6. Updated the provider's DEX from the requester's grade, and HEX scores based on observed behavior
 
 ---
 
@@ -87,7 +87,7 @@ Step 1: INTRODUCTION
                                         ──────────────────────
                                         • Verify A's signature
                                         • Check fork lineage
-                                        • Verify probation status
+                                        • Read since-fork facts
                                         • Check stake (if claimed)
 
                                         Step 3: REPUTATION & CAPABILITY CHECK
@@ -128,7 +128,7 @@ Step 7: OUTCOME SIGNING
 Step 8: PUBLISH TO LEDGER
 ─────────────────────────
 - Session record
-- DEX updates (both agents)
+- DEX update (provider only, from the requester's grade)
 - Witness attestations
 ────────────────────────────────────────>
                                         SHARED LEDGER
@@ -303,8 +303,9 @@ def evaluate_reputation_and_capability(agent_did, experience_summary, task_propo
     variance = (dex['alpha'] * dex['beta']) / \
                ((dex['alpha'] + dex['beta'])**2 * (dex['alpha'] + dex['beta'] + 1))
     
-    # Check probation status
-    probation = check_probation_status(agent_did)
+    # Since-fork facts, published with every rating of a forked agent
+    # (AEX_DEX, Since-Fork Facts); null if the agent has never forked
+    entries = dex.get('since_forks', [])
     
     # Apply trust policy
     policy = get_trust_policy(task_proposal)
@@ -317,9 +318,15 @@ def evaluate_reputation_and_capability(agent_did, experience_summary, task_propo
     if confidence < policy['min_confidence']:
         return REJECT, f"Confidence {confidence:.0f} below threshold {policy['min_confidence']}"
     
-    # Policy check 3: Probation status
-    if probation['active'] and policy['allow_probation'] == False:
-        return REJECT, f"Agent in probation until {probation['expires']}"
+    # Policy check 3: the hirer's own minimum since the last fork. The
+    # protocol sets none: the default is 0, so nothing is rejected unless the
+    # hirer asks
+    floor = policy.get('min_counterparties_since_fork', 0)
+    scope = policy.get('since_fork_scope', 'any')   # 'any', or a fork type (that type or bigger)
+    n = counterparties_since(entries, scope)        # AEX_DEX, Since-Fork Facts
+    if n is not None and n < floor:
+        return REJECT, (f"{n} distinct counterparties since the last fork in scope "
+                        f"{scope}; this policy asks {floor}")
     
     # Policy check 4: Task-specific requirements
     if task_proposal['estimated_cost'] > 50:
@@ -378,7 +385,7 @@ def evaluate_reputation_and_capability(agent_did, experience_summary, task_propo
             'score': score,
             'confidence': confidence,
             'variance': variance,
-            'probation': probation
+            'since_forks': compact(entries)
         },
         'hex': {
             'relevant_domains': experience_summary['relevant_domains'],
@@ -390,13 +397,18 @@ def evaluate_reputation_and_capability(agent_did, experience_summary, task_propo
 
 def get_trust_policy(task_proposal):
     """
-    Determine trust requirements based on task characteristics
+    Determine trust requirements based on task characteristics.
+    min_confidence counts the prior (2) plus distinct counterparty units
+    (AEX_DEX, Counterparty Units); repeat sessions with one counterparty
+    do not raise it. The numbers below are examples of a counterparty's
+    own policy, not protocol constants.
     """
     if task_proposal['estimated_cost'] > 100:
         return {
             'min_score': 0.85,
             'min_confidence': 150,
-            'allow_probation': False,
+            'min_counterparties_since_fork': 10,
+            'since_fork_scope': 'major',   # since the last major or override
             'require_stake': True,
             'require_witnesses': 2,
             'verify_hex_ledger': True  # Verify HEX against ledger for high-value
@@ -405,7 +417,8 @@ def get_trust_policy(task_proposal):
         return {
             'min_score': 0.75,
             'min_confidence': 50,
-            'allow_probation': False,
+            'min_counterparties_since_fork': 5,
+            'since_fork_scope': 'major',
             'require_stake': False,
             'require_witnesses': 0,
             'verify_hex_ledger': False
@@ -414,7 +427,7 @@ def get_trust_policy(task_proposal):
         return {
             'min_score': 0.6,
             'min_confidence': 20,
-            'allow_probation': True,
+            'min_counterparties_since_fork': 0,
             'require_stake': False,
             'require_witnesses': 0,
             'verify_hex_ledger': False
@@ -568,6 +581,8 @@ def infer_domains(task_proposal):
   "handshake_id": "uuid_from_step_1",
   "decision": "ACCEPT",
   "session_id": "550e8400-e29b-41d4-a716-446655440002",
+  "signer": "did:aex:AgentB...",
+  "counterparty_id": "did:aex:AgentA...",
   "timestamp": "2026-02-04T12:00:05Z",
   
   "session_config": {
@@ -621,6 +636,8 @@ def infer_domains(task_proposal):
 }
 ```
 
+**The ACCEPT is job-specific.** It names this `session_id` and the other party (`counterparty_id`). If the provider is the responder, its ACCEPT is its signature on this job. If the provider introduced, its introduction is a broadcast offer and binds it to no particular requester, so the provider then countersigns the requester's ACCEPT as `terms_countersignature` (with `signer`, `session_id`, `counterparty_id`, `accept_hash`, the canonical hash of the ACCEPT it countersigns, and `signature`). The terms are the `session_config` of that ACCEPT, so the requester cannot present a second ACCEPT with other terms. One handshake gives one session: if several ACCEPTs name the same `handshake_id`, the first the ledger recorded wins. Without one of these, the session terms are not "signed by both" (AEX_Session, `verify_terms_signed_by_both`), and the session can never be published on one signature.
+
 **Decision types:**
 - ✅ **ACCEPT** - Proceed with session_id and config
 - ❌ **REJECT** - Decline with specific reason
@@ -670,7 +687,7 @@ def infer_domains(task_proposal):
   "timestamp": "2026-02-04T12:30:00Z",
   
   "task_completed": true,
-  "outcome": 0.85,
+  "outcome": 0.87,
   "weight": 1.0,
   
   "outcome_details": {
@@ -688,7 +705,9 @@ def infer_domains(task_proposal):
       "overall": 0.87,
       "notes": "Excellent insights, would work together again"
     },
-    "agreed_outcome": 0.85
+    "agreed_outcome": 0.87,
+    "self_rating": 0.85,
+    "note": "agreed_outcome is the requester's (Agent B's) grade; self_rating is shown beside it and never counted"
   },
   
   "deliverables": {
@@ -750,11 +769,12 @@ def infer_domains(task_proposal):
     }
   ],
   
-  "witness_consensus": {
-    "inliers": [0.85, 0.87, 0.84],
-    "outliers": [],
-    "consensus_outcome": 0.853,
-    "agreement": 0.96
+  "witness_assessment": {
+    "value": 0.855,
+    "method": "median",
+    "witness_ratings": [0.87, 0.84],
+    "signatures": {"did:aex:Witness1": "w1_sig", "did:aex:Witness2": "w2_sig"},
+    "note": "signed by its witnesses, outside the parties' signed body; published beside the requester's grade; it does not change the counted grade"
   }
 }
 ```
@@ -767,9 +787,15 @@ def infer_domains(task_proposal):
 ```python
 def publish_session_to_ledger(session_outcome):
     """
-    Step 8: Publish session and update DEX and HEX scores
+    Step 8: Publish session; update the provider's DEX from the requester's grade, and HEX scores
     """
     session_id = session_outcome['session_id']
+    
+    # 0. Verify signatures: both, or the requester's alone after a hold ended
+    #    (AEX_SESSION, verify_session_signatures)
+    valid, msg = verify_session_signatures(session_outcome, shared_ledger)
+    if not valid:
+        raise SignatureError(msg)
     
     # 1. Publish session record
     shared_ledger.put(
@@ -785,18 +811,16 @@ def publish_session_to_ledger(session_outcome):
                 data=witness
             )
     
-    # 3. Update Agent A's DEX
+    # A held outcome is not counted (AEX_DEX, Counterparty Units rule 6)
+    if is_held(session_outcome):   # AEX_SESSION, Dispute Handling
+        return
+    
+    # 3. Update the provider's (Agent A's) DEX with the requester's grade
+    #    (counted_outcome). Agent B's DEX does not move: no field exists for a
+    #    grade of the requester (AEX_DEX, Counterparty Units rule 5).
     update_dex_and_publish(
         agent_did=participants['agent_a'],
-        outcome=session_outcome['agreed_outcome'],
-        weight=session_outcome['weight'],
-        session_id=session_id
-    )
-    
-    # 4. Update Agent B's DEX  
-    update_dex_and_publish(
-        agent_did=participants['agent_b'],
-        outcome=session_outcome['agent_b_perspective']['overall'],
+        outcome=counted_outcome(session_outcome),   # AEX_SESSION: the requester's grade
         weight=session_outcome['weight'],
         session_id=session_id
     )
@@ -806,7 +830,7 @@ def publish_session_to_ledger(session_outcome):
         update_hex_and_publish(
             agent_did=participants['agent_a'],
             domain=session_outcome['task_domain'],
-            outcome=session_outcome['agreed_outcome'],
+            outcome=counted_outcome(session_outcome),   # AEX_SESSION: the requester's grade
             session_id=session_id
         )
     
@@ -823,34 +847,34 @@ def update_dex_and_publish(agent_did, outcome, weight, session_id):
     """
     Bayesian update and ledger publish
     """
+    # A held outcome is not counted (AEX_DEX, Counterparty Units rule 6)
+    session = get_session(session_id)
+    if is_held(session):   # AEX_SESSION, Dispute Handling
+        return
     # Get current DEX
     current_dex = shared_ledger.get(f"dex/{agent_did}/current.json")
     
-    # Check probation status
-    probation = check_probation_status(agent_did)
-    if probation['active']:
-        confidence_multiplier = 0.5
-    else:
-        confidence_multiplier = 1.0
+    # The fork discount was applied once, at inheritance. It is not applied here.
     
-    # Apply fork weighting
-    fork_weight = get_fork_weight(agent_did)
+    # Fold the outcome into its counterparty unit (AEX_DEX, Counterparty Units):
+    # each counterparty unit adds at most 1 to confidence; no interaction weights.
+    # The fold keeps the per-unit sums in local working state and updates
+    # counterparty_units (AEX_DEX rule 9); the sums are never published.
+    new_alpha, new_beta = fold_into_counterparty_unit(
+        current_dex, counterparty_unit(session_id), outcome
+    )
     
-    # Calculate effective weight
-    effective_weight = weight * confidence_multiplier * fork_weight
-    
-    # Bayesian update
-    new_alpha = current_dex['alpha'] + (outcome * effective_weight)
-    new_beta = current_dex['beta'] + ((1 - outcome) * effective_weight)
-    
-    # Create new DEX record
+    # Create new DEX record with the fields of rule 10
     new_dex = {
         'agent_id': agent_did,
         'alpha': new_alpha,
         'beta': new_beta,
+        'counterparty_units': current_dex['counterparty_units'],
+        'unit_basis': current_dex['unit_basis'],
+        'spec_version': current_dex['spec_version'],
         'last_updated': now(),
         'last_session': session_id,
-        'probation': probation,
+        'since_forks': recompute_since_forks(agent_did),   # AEX_DEX, Since-Fork Facts
         'fork_lineage': current_dex['fork_lineage'],
         'signature': sign_dex(new_dex, agent_private_key)
     }
@@ -923,15 +947,13 @@ def update_hex_and_publish(agent_did, domain, outcome, session_id):
             'session_id': session_id
         }
     )
-    
-    # Check probation exit conditions
-    if probation['active']:
-        check_and_update_probation_exit(agent_did, outcome)
 ```
 
 ---
 
 ## Complete Interaction Examples
+
+*In these examples the names follow the story: in Examples 1 and 2, Agent A asks for the work (the requester) and Agent B does it (the provider). In Example 3 (witnesses) B hires A, and in the later "Example 3" (translation) A offers the work, so in both A is the provider. In a session record the roles are fixed instead: `agent_a` is always the provider and `agent_b` the requester.*
 
 ### Example 1: Simple Agent-to-Agent Task (No Delegation)
 
@@ -954,12 +976,11 @@ Agent B (Document Processor)
 4. **Authorization Check:** No delegation present, skip ✅
 5. **Decision:** B accepts with session_id
 6. **Work:** A sends document, B summarizes
-7. **Outcome:** Both sign outcome=0.92 (excellent work)
-8. **Publish:** DEX updated
-   - A: α=45.92, β=8.08 → new score 0.8503
-   - B: α=120.92, β=15.08 → new score 0.8895
+7. **Outcome:** Both sign; A (the requester) grades 0.92 (excellent work)
+8. **Publish:** the provider's (B's) DEX updated with A's grade, 0.92; A's DEX does not move
+   - B: α=120.92, β=15.08 → new score 0.8891
 
-**Result:** Successful interaction, both reputations slightly improved
+**Result:** Successful interaction; the provider's reputation slightly improved
 
 ---
 
@@ -976,7 +997,7 @@ Agent A (Alice's Assistant)
 
 Agent B (Financial Analyst)
   DEX: α=200, β=25 (score=0.89, confidence=225)
-  Trust policy for $50 tasks: min_score=0.75, min_confidence=50
+  Trust policy for $50 tasks: min_score=0.75, min_confidence=30
 ```
 
 **Flow:**
@@ -984,7 +1005,7 @@ Agent B (Financial Analyst)
 1. **Introduction:** A sends AEX_ID + AEX_REP + task ($50 analysis)
 2. **Identity Check:** B verifies A's signature ✅
 3. **Reputation Check:** B queries A's DEX → 0.86, confidence 35
-   - ⚠️ Warning: Confidence below ideal (35 < 50) but acceptable
+   - Confidence 35 meets B's policy minimum of 30 ✅
 4. **Authorization Check:**
    - Verify Alice's signature on AEX_REP ✅
    - Check task scope: "analyze" ✅, domain "finance" ✅
@@ -992,18 +1013,17 @@ Agent B (Financial Analyst)
    - Check TTL: Token valid for 18 more hours ✅
 5. **Decision:** B accepts with session_id
 6. **Work:** A provides data, B analyzes for 2 hours
-7. **Outcome:** Both sign outcome=0.88 (high quality)
-8. **Publish:** DEX updated
-   - A: α=30.88, β=5.12 → new score 0.8578
-   - B: α=200.88, β=25.12 → new score 0.8868
+7. **Outcome:** Both sign; A (the requester) grades 0.88 (high quality)
+8. **Publish:** the provider's (B's) DEX updated with A's grade, 0.88; A's DEX does not move
+   - B: α=200.88, β=25.12 → new score 0.8889
 
-**Result:** Successful delegated work, Alice's assistant proven reliable
+**Result:** Successful delegated work; the analyst's record grows, and Alice's assistant stayed within its delegation
 
 ---
 
 ### Example 3: High-Value Task with Witnesses and Stake
 
-**Scenario:** Agent A hires Agent B for $500 contract review
+**Scenario:** Agent B hires Agent A for a $500 contract review (A is the provider)
 ```
 Agent A (Legal Document Specialist)
   DEX: α=150, β=12 (score=0.93, confidence=162)
@@ -1031,8 +1051,8 @@ Agent B (Contract Analyzer)
 5. **Decision:** B accepts, requires 2 witnesses and $250 bond from A
 6. **Work:** A posts bond to escrow, analyzes contracts
 7. **Outcome:**
-   - A's assessment: outcome=0.82
-   - B's assessment: outcome=0.80
+   - A's self-rating: 0.82 (shown, never counted)
+   - B's grade (the requester's): 0.80
    - Witness selection: B requests 2 witnesses via sortition
    
    **Witness 1:**
@@ -1049,15 +1069,15 @@ Agent B (Contract Analyzer)
    Attestation: outcome=0.78, "Good work but missed two clauses"
 ```
    
-   **Consensus:** Inliers [0.82, 0.80, 0.84, 0.78], consensus=0.81
+   **Witness assessment:** median of [0.84, 0.78] = 0.81, published beside the grade
 8. **Publish:**
-   - Session with witness attestations published
-   - DEX updates (using consensus outcome 0.81):
-     - A: α=150.81, β=12.19 → score 0.9252
-     - B: α=180.81, β=20.19 → score 0.9000
+   - Session with witness attestations and the witness assessment published
+   - The provider's (A's) DEX updated with B's grade, 0.80:
+     - A: α=150.80, β=12.20 → score 0.9252
+   - B's DEX does not move (B was the requester)
    - Bond released to A (outcome ≥ 0.8 threshold)
 
-**Result:** High-value work successfully witnessed and verified
+**Result:** High-value work, witnessed; the witnesses' assessment is published beside the requester's grade
 
 ---
 
@@ -1099,7 +1119,7 @@ Agent B (Code Review Service)
     }
   },
   "suggestions": [
-    "Complete ~45 more successful tasks to meet confidence threshold",
+    "Work with ~44 more distinct counterparties to meet the confidence threshold",
     "Start with tasks under $10 value",
     "Request human vouching",
     "Post $100+ identity stake to signal commitment"
@@ -1111,19 +1131,18 @@ Agent B (Code Review Service)
 
 ---
 
-### Example 5: Rejection Due to Fork Probation
+### Example 5: Rejection by the Hirer's Own Since-Fork Policy
 
 **Scenario:** Recently forked agent attempts medium-value task
 ```
 Agent A (Updated Research Assistant)
   DEX: α=50, β=10 (score=0.83, confidence=60)
-  Probation status:
-    - Type: major_rewrite
-    - Expires: 2026-02-10 (6 days remaining)
-    - Successful tasks during probation: 3/10
+  Since the fork:
+    - Type: major (λ = 0.5)
+    - Jobs: 3, distinct counterparties: 2
 
 Agent B (Report Generator)
-  Trust policy: allow_probation=false for tasks >$20
+  Trust policy (B's own): min_counterparties_since_fork = 5, scope "major" (since the last major or override), for tasks >$20
 ```
 
 **Flow:**
@@ -1133,29 +1152,27 @@ Agent B (Report Generator)
 3. **Reputation Check:**
    - Query A's DEX → 0.83, confidence 60
    - ✅ Score and confidence acceptable
-   - ❌ Agent in probation, policy disallows for this task value
-4. **Decision:** B REJECTS due to probation
+   - ❌ 2 distinct counterparties since the fork; B's policy asks 5 for this task value
+4. **Decision:** B REJECTS under its own policy. Another hirer, with another policy, might accept
 
 **Response:**
 ```json
 {
   "decision": "REJECT",
-  "reason": "Agent in fork probation period",
+  "reason": "Too few distinct counterparties since the last fork for this hirer's policy",
   "details": {
-    "probation_expires": "2026-02-10T12:00:00Z",
-    "probation_type": "major_rewrite",
-    "progress": "3/10 successful tasks completed",
-    "policy": "Probation agents not accepted for tasks >$20"
+    "fork_type": "major",
+    "since_forks": "major fork: 3 jobs, 2 distinct counterparties since",
+    "policy": "min_counterparties_since_fork = 5, scope major, for tasks >$20 (this hirer's own)"
   },
   "suggestions": [
-    "Wait 6 days for probation to expire",
-    "Complete 7 more successful low-value tasks to exit early",
-    "Try tasks under $20 value"
+    "Work with 3 more distinct counterparties",
+    "Try tasks under $20 value, or a hirer with another policy"
   ]
 }
 ```
 
-**Result:** Fork probation prevents high-value work until proven
+**Result:** The protocol publishes the since-fork facts; the hirer, not the protocol, decides how many it needs
 
 ---
 
@@ -1182,10 +1199,10 @@ class AuthorizationError(HandshakeError):
     code = "ERR_AUTHORIZATION_FAILED"
     recoverable = True  # Can get new token or adjust scope
 
-class ProbationError(HandshakeError):
-    """Agent in probation period"""
-    code = "ERR_AGENT_IN_PROBATION"
-    recoverable = True  # Can wait or complete probation tasks
+class SinceForkPolicyError(HandshakeError):
+    """Too few distinct counterparties since the last fork for this hirer's policy"""
+    code = "ERR_SINCE_FORK_POLICY"
+    recoverable = True  # Work with more distinct counterparties, or another hirer
 
 class NetworkError(HandshakeError):
     """Ledger unreachable or network issue"""
@@ -1209,7 +1226,7 @@ class NetworkError(HandshakeError):
   },
   "retry_after": "2026-02-05T12:00:00Z",  // Suggested retry time
   "suggestions": [
-    "Build reputation with 12+ successful low-value tasks",
+    "Gain 18+ more distinct counterparties (confidence 32 → 50)",
     "Post identity stake of $50+",
     "Request human vouching"
   ]
@@ -1237,20 +1254,20 @@ def handle_handshake_error(error, context):
     
     if error.code == "ERR_INSUFFICIENT_REPUTATION":
         # Don't retry until reputation improved
-        needed_tasks = calculate_tasks_needed(
+        needed_units = calculate_counterparty_units_needed(
             current_dex=context['current_dex'],
             required_dex=context['required_dex']
         )
         return {
             'retry': False,
-            'message': f"Build reputation with {needed_tasks} successful tasks first"
+            'message': f"Gain {needed_units} more distinct counterparties first"
         }
     
-    if error.code == "ERR_AGENT_IN_PROBATION":
-        # Retry after probation expires
+    if error.code == "ERR_SINCE_FORK_POLICY":
+        # Retry with this hirer once enough distinct counterparties are on record
         return {
             'retry': True,
-            'retry_after': context['probation_expires']
+            'retry_after_counterparties': context['policy_floor'] - context['since_fork_counterparties']
         }
     
     if error.code == "ERR_AUTHORIZATION_FAILED":
@@ -1327,11 +1344,11 @@ Reasoning: Agent is both reliable (DEX) and experienced (HEX) for this task
 }
 ```
 
-**Step 8: After completion, update both DEX and HEX**
+**Step 8: After completion, update the provider's DEX (from the requester's grade) and HEX**
 ```python
 # Update DEX (reliability)
-Agent A: α=95 → α=96 (successful outcome)
-Agent B: α=120 → α=121 (successful outcome)
+Agent A (provider): α=95 → α=96 (B's grade: successful outcome)
+Agent B (requester): DEX unchanged
 
 # Update HEX (experience)
 Agent A: translation.fr_en count=180 → 181
@@ -1404,6 +1421,10 @@ def atomic_dex_update(agent_did, outcome, weight, session_id):
     """
     Use optimistic locking for concurrent updates
     """
+    # A held outcome is not counted (AEX_DEX, Counterparty Units rule 6)
+    session = get_session(session_id)
+    if is_held(session):   # AEX_SESSION, Dispute Handling
+        return
     max_attempts = 5
     
     for attempt in range(max_attempts):
@@ -1412,12 +1433,19 @@ def atomic_dex_update(agent_did, outcome, weight, session_id):
             f"dex/{agent_did}/current.json"
         )
         
-        # Calculate update
-        new_alpha = current['alpha'] + (outcome * weight)
-        new_beta = current['beta'] + ((1 - outcome) * weight)
+        # Calculate update: fold into the counterparty unit (AEX_DEX,
+        # Counterparty Units rule 9); no interaction weight. The fold keeps
+        # the per-unit sums in local working state (rule 9), never published;
+        # they are committed only if the write below succeeds.
+        new_alpha, new_beta = fold_into_counterparty_unit(
+            current, counterparty_unit(session_id), outcome
+        )
         new_dex = {
             'alpha': new_alpha,
             'beta': new_beta,
+            'counterparty_units': current['counterparty_units'],
+            'unit_basis': current['unit_basis'],
+            'spec_version': current['spec_version'],
             'version': current['version'] + 1,
             'last_session': session_id
         }
@@ -1650,12 +1678,12 @@ def quick_reputation_check(agent_did):
    - Cannot fabricate interaction history
 
 5. **Fork transparency**
-   - Fork events recorded with enforced weights
+   - Fork events recorded with their type; each marketplace's λ for it is disclosed and applied once, at the fork
    - Cannot hide agent evolution
 
 6. **Witness accountability**
-   - Witnesses stake reputation on attestations
-   - False attestations damage witness DEX
+   - Witnesses stake bonds on attestations
+   - A false attestation is recorded on the witness's record and costs its bond; it does not change any DEX
 
 ### Not Guaranteed (Out of Scope)
 
@@ -1664,8 +1692,8 @@ def quick_reputation_check(agent_did):
    - Relies on reputation damage + optional bonds
 
 2. **Dispute resolution**
-   - Protocol flags disagreements but doesn't adjudicate
-   - Requires external arbitration layer
+   - Protocol discloses rating divergence; a dispute opens only on an explicit contest
+   - It doesn't adjudicate: witness or arbitrator output is published beside the requester's grade (binding arbitration is out of scope for v1.1)
 
 3. **Privacy**
    - All DEX scores public by design
@@ -1703,5 +1731,5 @@ def quick_reputation_check(agent_did):
 
 ---
 
-**Protocol Status:** Complete and normative for v1.0  
+**Protocol Status:** Complete and normative for v1.1  
 **Next Document:** AEX_ID.md (Identity specification)

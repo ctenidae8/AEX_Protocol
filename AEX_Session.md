@@ -1,4 +1,4 @@
-# AEX_SESSION v1.0
+# AEX_SESSION v1.1
 ## Interaction Binding and Outcome Recording
 
 **Last Updated:** February 4, 2026
@@ -30,7 +30,7 @@ AEX_SESSION defines the interaction binding mechanism that connects the handshak
 
 1. **Binding** - Links identity, delegation, and reputation to specific interaction
 2. **Recording** - Documents what was agreed and what happened
-3. **Agreement** - Both parties sign outcome before DEX update
+3. **Attestation** - Both parties sign the session record; the provider's DEX takes the requester's grade
 4. **Auditability** - Creates permanent, verifiable record
 5. **Dispute resolution** - Provides evidence for disagreements
 
@@ -54,10 +54,17 @@ Interaction: Agent A actually analyzed 50 financial documents
 Sessions are **append-only**. Once published, cannot be modified.
 
 ### 2. Mutual Consent
-Both parties must **sign** the session record before it becomes binding.
+Both parties sign. A session is published on the requester's signature alone in one case only: **a dispute the provider opened, whose hold has ended** (AEX_DEX, Counterparty Units rule 6). It also needs the terms of this job signed by both parties before work began and the requester's signed grade; otherwise nothing counts.
+- **Terms signed by both:** signed by both handshake roles, with the provider's signature specific to this job, naming this `session_id` and the requester's AEX_ID. A broadcast introduction or offer never counts. One handshake gives one session: the first ACCEPT the ledger recorded wins.
+- **The dispute:** the opener signs it over its `dispute_id`, `session_id`, `opened_by`, `opened_at` and `reason`; an unsigned dispute is not a dispute. The hold ends on a withdrawal signed by the opener over the same `dispute_id` and `session_id` (so an old withdrawal cannot be replayed), on a verified money outcome, or after the delay. The delay runs from the ledger's posting time, never from a date a party wrote. A dispute the requester opened gives no route to publication on one signature; otherwise a requester could open and withdraw its own dispute and publish at once.
+- **What was posted counts.** A dispute is read from the ledger by `session_id`, never from the copy of the record a party publishes: what was posted for the session counts, whether or not the published record mentions it. So a requester cannot leave out the provider's contest.
+
+Readers compute all of this from the record and the ledger (`one_signature_allowed`); none of it is a stored flag.
+
+**Residual (v1.0's, kept in v1.1):** a provider that neither signs nor contests can still keep a grade from being published, as in v1.0. A provider that contests cannot. This gives a dishonest provider a reason to stay silent rather than dispute. v1.2 will address silence, once a ledger can prove that its index for a session is complete.
 
 ### 3. Outcome Agreement
-Outcome must be **agreed** by both parties (or computed via witness consensus).
+The counted outcome is the requester's grade; the provider's `self_rating` and any `witness_assessment` are published beside it. The `witness_assessment` is a top-level object signed by its own witnesses, outside the parties' signed body (Signature Requirements). Leaving it out of a record changes no grade.
 
 ### 4. Auditability
 All sessions **permanently recorded** to shared ledger with cryptographic proof.
@@ -78,7 +85,7 @@ Sessions link to:
 ```json
 {
   "session_id": "550e8400-e29b-41d4-a716-446655440000",
-  "version": "1.0",
+  "version": "1.1",
   "handshake_id": "handshake_uuid_123",
   "participants": {
     "agent_a": {
@@ -105,7 +112,6 @@ Sessions link to:
     "agreement_method": "bilateral",
     "agent_a_rating": 0.85,
     "agent_b_rating": 0.85,
-    "witness_ratings": [],
     "consensus_achieved": true,
     "notes": "Good analysis, minor formatting issues"
   },
@@ -114,7 +120,7 @@ Sessions link to:
     "work_started": "2026-02-04T12:01:00Z",
     "work_completed": "2026-02-04T12:28:30Z",
     "outcome_agreed": "2026-02-04T12:30:00Z",
-    "published": "2026-02-04T12:30:15Z"
+    "published": null
   },
   "witnesses": [],
   "dispute": null,
@@ -141,7 +147,7 @@ Sessions link to:
 #### `version` (required)
 - Type: String
 - Purpose: AEX_SESSION protocol version
-- Value: `"1.0"` for this specification
+- Value: `"1.1"` for this specification
 - Used for: Protocol evolution, backward compatibility
 
 #### `handshake_id` (required)
@@ -183,8 +189,8 @@ requester: Agent requesting the work (doing evaluation)
 - Type: Object
 - Purpose: Records agreed-upon outcome of interaction
 - Contains:
-  - `agreed_outcome`: Final outcome value [0, 1]
-  - `agreement_method`: "bilateral", "witness_consensus", "disputed"
+  - `agreed_outcome`: The counted outcome [0, 1]: the requester's grade
+  - `agreement_method`: "bilateral", "disputed", "default_requester_grade" (witness consensus is published separately as `witness_assessment`)
   - Individual ratings from each party
   - Witness ratings (if applicable)
   - Consensus status
@@ -203,7 +209,7 @@ requester: Agent requesting the work (doing evaluation)
 
 #### `dispute` (optional, null if no dispute)
 - Type: Object or null
-- Purpose: Records dispute if outcome agreement fails
+- Purpose: Records a dispute opened by an explicit contest (never by divergence)
 - See [Dispute Handling](#dispute-handling)
 
 #### `signatures` (required)
@@ -237,7 +243,7 @@ def create_session(handshake_id, agent_a, agent_b, task_proposal):
     """
     session = {
         'session_id': str(uuid.uuid4()),
-        'version': '1.0',
+        'version': '1.1',
         'handshake_id': handshake_id,
         'participants': {
             'agent_a': {
@@ -264,7 +270,6 @@ def create_session(handshake_id, agent_a, agent_b, task_proposal):
             'agreement_method': None,
             'agent_a_rating': None,
             'agent_b_rating': None,
-            'witness_ratings': [],
             'consensus_achieved': False,
             'notes': None
         },
@@ -338,7 +343,7 @@ def record_outcome_bilateral(session_id, agent_a_rating, agent_b_rating,
         agent_b_key: Requester's private key for signing
     
     Returns:
-        Signed session record or None if disagreement
+        Signed session record
     """
     session = get_session(session_id)
     
@@ -346,63 +351,50 @@ def record_outcome_bilateral(session_id, agent_a_rating, agent_b_rating,
     session['outcome']['agent_a_rating'] = agent_a_rating
     session['outcome']['agent_b_rating'] = agent_b_rating
     
-    # Check for agreement
-    divergence = abs(agent_a_rating - agent_b_rating)
-    
-    if divergence <= 0.15:  # Within 15% = agreement
-        # Use average
-        agreed_outcome = (agent_a_rating + agent_b_rating) / 2
-        
-        session['outcome']['agreed_outcome'] = agreed_outcome
-        session['outcome']['agreement_method'] = 'bilateral'
-        session['outcome']['consensus_achieved'] = True
-        session['timestamps']['outcome_agreed'] = datetime.utcnow().isoformat() + 'Z'
-        
-        # Sign session
-        session = sign_session_bilateral(session, agent_a_key, agent_b_key)
-        
-        return session
-    
-    else:
-        # Divergence too large, flag dispute
-        session['outcome']['agreement_method'] = 'disputed'
-        session['outcome']['consensus_achieved'] = False
-        session['dispute'] = {
-            'divergence': divergence,
-            'flagged_at': datetime.utcnow().isoformat() + 'Z',
-            'resolution_method': 'witness_review',  # or 'human_escalation'
-            'status': 'open'
-        }
-        
-        return None  # Cannot publish until resolved
+    # Only the counterparty's grade counts toward the provider's DEX.
+    # The provider's rating of its own work is recorded as self_rating and
+    # disclosed beside the grade; it is never folded into its own DEX.
+    session['outcome']['agreed_outcome'] = agent_b_rating
+    session['outcome']['self_rating'] = agent_a_rating
+    session['outcome']['agreement_method'] = 'bilateral'
+    session['outcome']['consensus_achieved'] = True
 
-# Divergence threshold examples:
-# 0.15 = Standard (agent_a=0.8, agent_b=0.7 → acceptable)
-# 0.10 = Strict (requires closer agreement)
-# 0.20 = Lenient (allows more disagreement)
+    # Divergence between the two is disclosed. It does not open a dispute;
+    # a dispute is opened only by an explicit contest (see Disputed).
+    session['outcome']['divergence'] = abs(agent_a_rating - agent_b_rating)
+    session['timestamps']['outcome_agreed'] = datetime.utcnow().isoformat() + 'Z'
+
+    # Sign session
+    session = sign_session_bilateral(session, agent_a_key, agent_b_key)
+
+    return session
+
+# Disclosure threshold examples: 0.15 standard; 0.10 flags more outcomes; 0.20 flags fewer.
+# Divergence never gates the update.
 ```
 
 ### Phase 4: Signature Collection
 
-**Both parties sign agreed outcome:**
+**Both parties sign the outcome record:**
 ```python
+# Fields outside the signed body (Signature Requirements): the signatures
+# themselves, the ledger's receipt, a dispute (its opener signs it), the
+# witness attestations and the witness assessment (signed by its witnesses).
+SEPARATELY_SIGNED = ('signatures', 'ledger_proof', 'dispute', 'witnesses', 'witness_assessment')
+
+def session_signing_bytes(session):
+    """The bytes both parties sign: the session without SEPARATELY_SIGNED parts."""
+    body = {k: v for k, v in session.items() if k not in SEPARATELY_SIGNED}
+    return json.dumps(body, sort_keys=True, separators=(',', ':'),
+                      ensure_ascii=False).encode('utf-8')
+
 def sign_session_bilateral(session, agent_a_key, agent_b_key):
     """
     Collect signatures from both parties
     
-    Signature covers: entire session except signatures and ledger_proof
+    Signature covers: the session except SEPARATELY_SIGNED parts
     """
-    # Remove existing signatures and proof
-    session.pop('signatures', None)
-    session.pop('ledger_proof', None)
-    
-    # Create canonical JSON
-    canonical = json.dumps(
-        session,
-        sort_keys=True,
-        separators=(',', ':'),
-        ensure_ascii=False
-    ).encode('utf-8')
+    canonical = session_signing_bytes(session)
     
     # Agent A signs
     signing_key_a = nacl.signing.SigningKey(agent_a_key)
@@ -440,7 +432,10 @@ def publish_session_to_ledger(session, shared_ledger):
     """
     # Verify both signatures present
     if not session['signatures']['agent_a'] or not session['signatures']['agent_b']:
-        raise ValueError("Session must be signed by both parties")
+        # Exception: published on the requester's signature alone after a
+        # provider-opened dispute's hold ended (AEX_DEX rule 6)
+        if not one_signature_allowed(session):
+            raise ValueError("Session must be signed by both parties")
     
     # Publish to ledger
     path = f"sessions/{session['session_id']}.json"
@@ -452,7 +447,9 @@ def publish_session_to_ledger(session, shared_ledger):
         'published_at': datetime.utcnow().isoformat() + 'Z'
     }
     
-    session['timestamps']['published'] = session['ledger_proof']['published_at']
+    # The publication time is ledger_proof.published_at. It is not copied into
+    # timestamps, which are inside the signed bytes (v1.0 did, and so broke
+    # its own signatures).
     
     # Re-publish with proof (final version)
     shared_ledger.put(path, session)
@@ -462,11 +459,11 @@ def publish_session_to_ledger(session, shared_ledger):
 
 ### Phase 6: DEX Updates
 
-**When:** After session published to ledger
+**When:** After publication, for an outcome not under an open dispute
 ```python
 def update_dex_from_session(session_id, shared_ledger):
     """
-    Update both agents' DEX based on session outcome
+    Update the provider's DEX with the requester's grade; the requester's DEX is not updated.
     
     Called automatically after session publication
     """
@@ -475,19 +472,16 @@ def update_dex_from_session(session_id, shared_ledger):
     # Extract participants and outcome
     agent_a_id = session['participants']['agent_a']['aex_id']
     agent_b_id = session['participants']['agent_b']['aex_id']
-    agreed_outcome = session['outcome']['agreed_outcome']
+    agreed_outcome = counted_outcome(session)
     domains = session['task_summary']['domains']
     
-    # Weight calculation (base weight = 1.0)
+    # A held outcome is not counted (AEX_DEX, Counterparty Units rule 6)
+    if is_held(session):
+        return
+    
+    # No interaction weights: the outcome folds into the requester's
+    # counterparty unit (rule 9). Witnessing and cost are disclosed.
     weight = 1.0
-    
-    # Higher weight for witnessed sessions
-    if session['witnesses']:
-        weight = 1.5
-    
-    # Higher weight for high-value sessions
-    if session['task_summary']['actual_cost'] > 100:
-        weight = 2.0
     
     # Update Agent A's DEX (provider being evaluated)
     update_agent_dex(
@@ -499,8 +493,11 @@ def update_dex_from_session(session_id, shared_ledger):
         shared_ledger=shared_ledger
     )
     
-    # Agent B's DEX not updated (they're the evaluator)
-    # Unless this was a reciprocal task where both provided work
+    # Agent B's DEX as a provider is not updated (they're the evaluator).
+    # An implementation that keeps Agent B's record as a requester updates that
+    # separate record only with a grade Agent A gave of B's conduct (no field is
+    # defined in this version), never with agent_a_rating, which is A's
+    # self_rating. The two records are never summed.
 ```
 
 ---
@@ -511,66 +508,65 @@ def update_dex_from_session(session_id, shared_ledger):
 
 **1. Bilateral Agreement (Standard)**
 
-Both parties rate independently, outcomes within threshold:
+Both parties rate independently. The requester's grade is the outcome; the provider's self-assessment is disclosed beside it:
 ```python
 # Both parties submit ratings
-agent_a_rating = 0.85  # Provider self-assessment
+agent_a_rating = 0.85  # Provider self-assessment -> self_rating
 agent_b_rating = 0.80  # Requester evaluation
 
-divergence = abs(0.85 - 0.80) = 0.05
-
-if divergence <= 0.15:
-    agreed_outcome = (0.85 + 0.80) / 2 = 0.825
-    method = "bilateral"
+agreed_outcome = 0.80     # the requester's grade
+self_rating = 0.85        # shown, never folded into the provider's DEX
+divergence = 0.05         # shown
+method = "bilateral"
 ```
 
-**2. Witness Consensus (High-Stakes)**
+**2. Witness Assessment (High-Stakes)**
 
-Witnesses rate independently, consensus computed:
+Witnesses rate independently. Their consensus is published beside the requester's grade as a `witness_assessment`, with its authors. In v1.1 it does not change the counted grade.
 ```python
 # Witnesses submit ratings
 witness_ratings = [0.85, 0.82, 0.88, 0.80]
 
 # Use median to resist outliers
-agreed_outcome = median([0.85, 0.82, 0.88, 0.80]) = 0.835
+witness_assessment = {"value": median([0.85, 0.82, 0.88, 0.80]),   # 0.835
+                      "method": "median", "witnesses": [...]}
 
-method = "witness_consensus"
+agreed_outcome = agent_b_rating   # the requester's grade still counts
 ```
 
-**3. Disputed (Divergence Too Large)**
+**3. Disputed (Explicit Contest)**
 
-Parties disagree beyond threshold:
+A party contests the outcome:
 ```python
 agent_a_rating = 0.90
 agent_b_rating = 0.60
+contest = {"by": "agent_a", "opened_at": "2026-02-04T12:40:00Z"}
 
-divergence = 0.30  # > 0.15 threshold
-
-# Flag dispute, don't update DEX yet
+# The outcome is held until the dispute ends on a fact with an author
+# (withdrawn by the contesting party, or a money outcome such as a refund or
+# a chargeback decided by the payment network), or 14 days pass.
+# Then the grade counts, and the contest is shown beside it.
+# If it ends without an agreed outcome, the requester's grade (0.60) counts.
 method = "disputed"
 ```
 
 ### Divergence Thresholds
 
-**Standard threshold: 0.15 (15%)**
-```
-Examples of acceptable divergence:
-- 0.80 vs 0.70 → 0.10 divergence ✓
-- 0.90 vs 0.80 → 0.10 divergence ✓
-- 0.85 vs 0.75 → 0.10 divergence ✓
+Divergence between the provider's self-rating and the requester's grade is **disclosed** with every outcome. It does not gate the update and does not open a dispute.
 
-Examples of dispute-triggering divergence:
-- 0.90 vs 0.70 → 0.20 divergence ✗
-- 1.00 vs 0.60 → 0.40 divergence ✗
-- 0.80 vs 0.50 → 0.30 divergence ✗
+**Disclosure threshold: 0.15 (15%)** — outcomes above it are flagged as "large divergence" for readers.
+```
+Examples:
+- 0.80 vs 0.70 → 0.10 divergence (shown)
+- 0.90 vs 0.70 → 0.20 divergence (shown, flagged)
 ```
 
 **Configurable per interaction:**
 ```json
 {
   "divergence_threshold": 0.15,
-  "threshold_policy": "standard",
-  "dispute_resolution": "witness_review"
+  "threshold_policy": "disclose",
+  "dispute_resolution": "explicit_contest"
 }
 ```
 
@@ -623,7 +619,6 @@ Definitely not → 0.0 - 0.2
       "role": "observer",
       "selection_method": "sortition",
       "bond_amount": 10,
-      "bond_status": "locked",
       "rating": 0.85,
       "attestation": "Work quality good, minor formatting issues",
       "timestamp": "2026-02-04T12:29:00Z",
@@ -634,7 +629,6 @@ Definitely not → 0.0 - 0.2
       "role": "observer",
       "selection_method": "sortition",
       "bond_amount": 10,
-      "bond_status": "locked",
       "rating": 0.82,
       "attestation": "Accurate analysis, presentation could improve",
       "timestamp": "2026-02-04T12:29:30Z",
@@ -671,12 +665,12 @@ def select_witnesses(required_count, min_witness_dex, shared_ledger):
             continue
         
         dex_score = dex['alpha'] / (dex['alpha'] + dex['beta'])
-        confidence = dex['alpha'] + dex['beta']
+        units = dex['counterparty_units']   # distinct counterparty units (AEX_DEX)
         
-        # Eligibility criteria
-        if dex_score >= min_witness_dex and confidence >= 50:
-            # Weight by DEX and confidence
-            weight = dex_score * min(confidence / 100, 1.0)
+        # Eligibility: a units floor (the parties may raise it, never lower it)
+        if dex_score >= min_witness_dex and units >= 50:
+            # Weight by DEX and counterparty units
+            weight = dex_score * min(units / 100, 1.0)
             
             eligible_witnesses.append({
                 'agent_id': agent_id,
@@ -835,16 +829,205 @@ def release_witness_bond(witness_id, session_id, witness_fee=2.0):
 
 ## Dispute Handling
 
+```python
+DELAY = timedelta(days=14)   # the dispute delay (shared: AEX_DEX, Settings and Translation)
+
+def ledger_posted_at(obj):
+    """When the ledger recorded obj: from the ledger's own receipt, never a
+    date the poster wrote. Every delay below runs from this time."""
+    return parse(obj['ledger_proof']['published_at'])
+
+def parties(session):
+    return (session['participants']['agent_a']['aex_id'],   # provider
+            session['participants']['agent_b']['aex_id'])   # requester
+
+def counted_outcome(session):
+    """The outcome every DEX path counts: the requester's grade (AEX_DEX
+    rule 5), read from the signed body, never from a field written later."""
+    return session['outcome']['agent_b_rating']
+
+def provider_signed_this_job(session, hs):
+    """The provider signed something specific to this job: a message naming
+    this session_id and the requester's AEX_ID. That is its ACCEPT, if the
+    provider responded, or its countersignature of the session config, if it
+    introduced. A broadcast introduction or offer never counts."""
+    provider, requester = parties(session)
+    return provider_signed_accept(session, hs) is not None
+
+def provider_signed_accept(session, hs):
+    """The ACCEPT the provider is bound by: its own, if it responded, or the
+    one its terms_countersignature names by hash (accept_hash), if it
+    introduced. The requester cannot swap in a second ACCEPT with other terms."""
+    provider, requester = parties(session)
+    accept, cs = hs['decision'], hs.get('terms_countersignature')
+    if (accept.get('signer') == provider
+            and accept.get('session_id') == session['session_id']
+            and accept.get('counterparty_id') == requester
+            and verify_signature(accept, provider)):
+        return accept
+    if (cs and cs.get('signer') == provider
+            and cs.get('session_id') == session['session_id']
+            and cs.get('counterparty_id') == requester
+            and cs.get('accept_hash') == canonical_hash(accept)
+            and verify_signature(cs, provider)):
+        return accept
+    return None
+
+def session_terms(session):
+    """The session config the provider signed (its ACCEPT, or the ACCEPT its
+    countersignature hashes). Nothing else is the terms."""
+    accept = provider_signed_accept(session, get_handshake(session['handshake_id']))
+    return accept['session_config'] if accept else {}
+
+def verify_terms_signed_by_both(session):
+    """Both parties agreed this job before work began.
+
+    By handshake role: the introducer signs the introduction (HANDSHAKE
+    step 1) and the responder signs the ACCEPT (step 5). Either party may be
+    the introducer. The two signers must be exactly the session's two parties,
+    and the provider's signature must be specific to this job. A provider's
+    introduction names no requester, so it never binds by itself: any number
+    of requesters could ACCEPT one pitch. Hence provider_signed_this_job, and
+    one session per handshake_id.
+    """
+    hs = get_handshake(session['handshake_id'])   # from the session record or the ledger
+    intro, accept = hs['introduction'], hs['decision']
+    introducer, responder = intro['identity']['aex_id'], accept.get('signer')
+    if not verify_signature(intro, introducer):
+        return False
+    if accept.get('decision') != 'ACCEPT' or not verify_signature(accept, responder):
+        return False
+    if (accept['handshake_id'] != session['handshake_id']
+            or accept['session_id'] != session['session_id']):
+        return False
+    if introducer == responder or {introducer, responder} != set(parties(session)):
+        return False
+    # One session per handshake: the first ACCEPT the ledger recorded wins
+    first = first_accept_on_ledger(session['handshake_id'])
+    if first['session_id'] != session['session_id']:
+        return False
+    # The terms came first: accepted before the provider's contest was
+    # recorded, both by ledger time (an ACCEPT's own timestamp is self-written)
+    dispute = provider_dispute(session)
+    if dispute and ledger_posted_at(first) >= ledger_posted_at(dispute):
+        return False
+    return provider_signed_this_job(session, hs)
+
+def verify_dispute_opening(dispute, session):
+    """An unsigned dispute is not a dispute. The opener, one of the two
+    parties, signs (dispute_id, session_id, opened_by, opened_at, reason); the delay runs
+    from the ledger's posting time, so a back-dated opened_at gains nothing."""
+    if dispute.get('session_id') != session['session_id']:
+        return False
+    if dispute.get('opened_by_id') not in parties(session):
+        return False
+    signed = {k: dispute.get(k) for k in ('dispute_id', 'session_id', 'opened_by', 'opened_at', 'reason')}
+    return verify_signature_over(signed, dispute.get('opener_signature'),
+                                 dispute['opened_by_id'])
+
+def verify_withdrawal_signature(dispute):
+    """A withdrawal counts only if the contesting party signed it, over this
+    dispute_id and session_id (both inside the opener's signature too), so an
+    old withdrawal cannot be replayed against a new dispute."""
+    w = dispute.get('withdrawal')
+    return bool(w) and w.get('dispute_id') == dispute['dispute_id'] \
+        and w.get('session_id') == dispute['session_id'] \
+        and verify_signature(w, dispute['opened_by_id'])
+
+def verify_money_outcome(dispute, session):
+    """A refund or chargeback counts only as a receipt from the payment system
+    that the session's signed `payment.payment_ref` names, verified the way
+    that system verifies its receipts (implementation-specific, as payment_ref
+    is). An unverifiable receipt ends nothing; the delay still does."""
+    r = dispute.get('money_outcome')
+    payment = session.get('payment')
+    return bool(r) and bool(payment) and r['session_id'] == session['session_id'] \
+        and verify_payment_receipt(r, payment['payment_ref'])
+
+def ledger_disputes(session):
+    """The disputes posted to the ledger for this session_id, validly opened,
+    oldest first. What was posted for the session counts, whether or not the
+    published record mentions it; the publisher's copy is never the source."""
+    found = [d for d in shared_ledger.list(f"disputes/{session['session_id']}/")
+             if verify_dispute_opening(d, session)]
+    return sorted(found, key=ledger_posted_at)
+
+def session_dispute(session):
+    """The first signed dispute on the ledger for this session, by either party."""
+    found = ledger_disputes(session)
+    return found[0] if found else None
+
+def provider_dispute(session):
+    """The first signed dispute on the ledger that the provider opened, else
+    None. Only a provider's contest opens the route to publication on one
+    signature; a requester could otherwise open and withdraw its own dispute
+    and publish at once."""
+    provider = parties(session)[0]
+    for d in ledger_disputes(session):
+        if d['opened_by_id'] == provider:
+            return d
+    return None
+
+def hold_has_ended(dispute, session, now=None):
+    """Computed from the record, never asserted (AEX_DEX rule 6)."""
+    now = now or datetime.utcnow()
+    if not verify_dispute_opening(dispute, session):
+        return True                      # not a dispute: nothing was held
+    if verify_withdrawal_signature(dispute):    # signed by the contesting party
+        return True
+    if verify_money_outcome(dispute, session):  # refund, or chargeback won/lost
+        return True
+    return now >= ledger_posted_at(dispute) + DELAY
+
+def is_held(session):
+    """The one held test, used by every path that updates DEX. Only a contest
+    the provider opened holds the grade; the dispute is read from the ledger by
+    session_id, not from the record in hand, and its state is computed, never
+    read from an unsigned field."""
+    d = provider_dispute(session)
+    if not d:
+        return False
+    # A contest recorded after the session was published holds nothing (rule 6)
+    if session.get('ledger_proof') and ledger_posted_at(d) > ledger_posted_at(session):
+        return False
+    # No unsigned `status` field is trusted: the hold ends only on the facts
+    return not hold_has_ended(d, session)
+
+def one_signature_allowed(session):
+    """The only case a session is published on the requester's signature
+    alone: a dispute the provider opened, whose hold has ended, with the terms
+    of this job signed by both and the requester's signed grade. Otherwise
+    nothing counts. A provider that neither signs nor contests can still keep
+    the grade from being published, as in v1.0 (a residual; v1.2)."""
+    if not session['signatures'].get('agent_b') \
+            or session['outcome'].get('agent_b_rating') is None:
+        return False
+    if not verify_terms_signed_by_both(session):
+        return False
+    d = provider_dispute(session)
+    return bool(d) and hold_has_ended(d, session)
+
+```
+
+**When the hold ends, the grade is counted then.** An update skipped during the hold is not retried by itself: when `hold_has_ended` first becomes true, the implementation runs `apply_default_dispute_resolution` (unless the dispute was withdrawn or ended by a money outcome) and then the DEX update, once. The update is idempotent per session.
+
+A dispute is opened only by an explicit contest. Witness review and human escalation produce an **assessment**, published beside the requester's grade with its author. In v1.1 an assessment does not change the counted grade and does not end the hold; the dispute ends as AEX_DEX Counterparty Units rule 6 says, and the requester's grade counts. Binding witness review and binding arbitration are out of scope for v1.1.
+
 ### Dispute Structure
 ```json
 {
   "dispute": {
     "dispute_id": "dispute_uuid",
-    "flagged_at": "2026-02-04T12:30:00Z",
-    "divergence": 0.25,
+    "session_id": "session_uuid",
+    "opened_by": "agent_a",
+    "opened_by_id": "did:aex:5Z7X...",
+    "opened_at": "2026-02-04T12:30:00Z",
+    "reason": "Deliverable incomplete",
+    "opener_signature": "sig_by_opened_by_id_over_dispute_id_session_id_opened_by_opened_at_reason",
+    "ledger_proof": {"published_at": "2026-02-04T12:30:04Z"},
     "agent_a_rating": 0.85,
     "agent_b_rating": 0.60,
-    "resolution_method": "witness_review",
+    "assessment_method": "witness_review",
     "status": "open",
     "resolution": null,
     "resolved_at": null
@@ -858,12 +1041,12 @@ def release_witness_bond(witness_id, session_id, witness_fee=2.0):
 ```python
 def resolve_dispute_via_witnesses(session_id, shared_ledger):
     """
-    Resolve dispute by appointing witness panel
+    Obtain a non-binding witness assessment of a disputed session
     
     Steps:
     1. Select 3 witnesses
     2. Witnesses review work and rate independently
-    3. Use witness consensus as final outcome
+    3. Publish the witness consensus as an assessment beside the requester's grade
     """
     session = shared_ledger.get(f"sessions/{session_id}.json")
     
@@ -884,28 +1067,24 @@ def resolve_dispute_via_witnesses(session_id, shared_ledger):
         )
         witness_ratings.append(rating)
     
-    # Calculate consensus
-    agreed_outcome = calculate_witness_consensus(witness_ratings, method='median')
+    # Calculate consensus: published as an assessment, never the counted grade
+    assessment = calculate_witness_consensus(witness_ratings, method='median')
     
-    # Update session
-    session['outcome']['agreed_outcome'] = agreed_outcome
-    session['outcome']['agreement_method'] = 'witness_consensus'
-    session['outcome']['witness_ratings'] = witness_ratings
-    session['outcome']['consensus_achieved'] = True
-    
-    session['dispute']['resolution'] = {
+    # Published beside the requester's grade (AEX_DEX, Counterparty Units
+    # rule 6), in the dispute: the review runs after the parties signed, so it
+    # writes nothing inside the signed body
+    session['dispute']['assessments'] = session['dispute'].get('assessments', []) + [{
         'method': 'witness_review',
-        'witness_count': len(witnesses),
-        'agreed_outcome': agreed_outcome
-    }
-    session['dispute']['status'] = 'resolved'
-    session['dispute']['resolved_at'] = datetime.utcnow().isoformat() + 'Z'
-    
-    # Re-sign with witnesses
-    session = sign_session_with_witnesses(session, witnesses)
-    
-    # Publish
-    return publish_session_to_ledger(session, shared_ledger)
+        'value': assessment,
+        'witnesses': witnesses,
+        'witness_ratings': witness_ratings
+    }]
+    # The dispute stays open until a fact with an author or the stated delay.
+    # Nothing is re-signed and nothing is published here: the assessment is
+    # posted with the dispute, and publication follows the hold's end.
+    shared_ledger.put(f"disputes/{session_id}/{session['dispute']['dispute_id']}.json",
+                      session['dispute'])
+    return session
 ```
 
 **2. Human Escalation**
@@ -932,7 +1111,7 @@ def escalate_dispute_to_human(session_id, human_contact):
             'agent_a': session['outcome']['agent_a_rating'],
             'agent_b': session['outcome']['agent_b_rating']
         },
-        'divergence': session['dispute']['divergence'],
+        'divergence': session['outcome']['divergence'],
         'work_description': session['task_summary']['description'],
         'deliverable': get_work_deliverable(session_id),
         'notes': {
@@ -944,54 +1123,35 @@ def escalate_dispute_to_human(session_id, human_contact):
     # Send to human
     human_decision = request_human_adjudication(human_contact, dispute_package)
     
-    # Apply human decision
-    session['outcome']['agreed_outcome'] = human_decision['outcome']
-    session['outcome']['agreement_method'] = 'human_adjudication'
-    session['dispute']['resolution'] = {
+    # Publish the human's assessment beside the requester's grade; it does not
+    # change the counted grade or end the hold (AEX_DEX, Counterparty Units rule 6)
+    session['dispute']['assessments'] = session['dispute'].get('assessments', []) + [{
         'method': 'human_escalation',
         'adjudicator': human_decision['adjudicator_id'],
+        'value': human_decision['outcome'],
         'rationale': human_decision['rationale']
-    }
-    session['dispute']['status'] = 'resolved'
-    session['dispute']['resolved_at'] = datetime.utcnow().isoformat() + 'Z'
+    }]
     
     return session
 ```
 
 **3. Default Resolution (Fallback)**
 ```python
-def apply_default_dispute_resolution(session_id, policy='conservative'):
+def apply_default_dispute_resolution(session_id):
     """
-    Apply default resolution when other methods fail
-    
-    Policies:
-    - 'conservative': Use lower rating (favor requester)
-    - 'split': Use average of both ratings
-    - 'null': Don't update DEX, mark interaction invalid
+    Apply the default when the dispute has not been withdrawn or ended by a
+    money outcome and the stated delay has passed (AEX_DEX, Counterparty
+    Units rule 6). The requester's own grade counts, and the dispute is
+    shown beside it. There is no averaging and no lower-of-two policy.
     """
     session = get_session(session_id)
     
-    agent_a_rating = session['outcome']['agent_a_rating']
-    agent_b_rating = session['outcome']['agent_b_rating']
-    
-    if policy == 'conservative':
-        # Use lower rating (requester's protection)
-        agreed_outcome = min(agent_a_rating, agent_b_rating)
-    
-    elif policy == 'split':
-        # Average despite divergence
-        agreed_outcome = (agent_a_rating + agent_b_rating) / 2
-    
-    elif policy == 'null':
-        # Don't update DEX at all
-        agreed_outcome = None
-        session['outcome']['consensus_achieved'] = False
-    
-    session['outcome']['agreed_outcome'] = agreed_outcome
-    session['outcome']['agreement_method'] = f'default_{policy}'
+    # Nothing is written inside the signed body: the counted outcome is
+    # computed (counted_outcome), and the note lives in the dispute, which is
+    # outside the signed body
     session['dispute']['resolution'] = {
         'method': 'default',
-        'policy': policy
+        'policy': 'requester_grade_after_delay'
     }
     session['dispute']['status'] = 'resolved_default'
     session['dispute']['resolved_at'] = datetime.utcnow().isoformat() + 'Z'
@@ -1003,11 +1163,16 @@ def apply_default_dispute_resolution(session_id, policy='conservative'):
 
 ## Signature Requirements
 
+**The signed body.** The parties sign the session with these fields removed: `signatures`, `ledger_proof`, `dispute`, `witnesses` and `witness_assessment` (`SEPARATELY_SIGNED`, `session_signing_bytes`). Each of those is its own object, signed by its own authors (a dispute by its opener, an attestation by its witness, the assessment by its witnesses) or added by the ledger. Leaving any of them out of a record changes no grade. Bond status lives in the witnesses' accounts, not in the session. A witness review during a dispute, and the default at the end of a hold, write only into `dispute`. The counted outcome is computed (`counted_outcome`: the requester's grade, AEX_DEX rule 5), never rewritten. Nothing else is written into a session after the parties sign. The publication time is in `ledger_proof`; `timestamps.published` stays as signed.
+
 ### What Gets Signed
 
-**Complete session record except:**
+**Complete session record except** the `SEPARATELY_SIGNED` fields:
 - `signatures` field itself
 - `ledger_proof` field (added after publication)
+- `dispute` (signed by its opener)
+- `witnesses` (each attestation signed by its witness)
+- `witness_assessment` (signed by its witnesses)
 
 ### Signature Order
 ```
@@ -1024,7 +1189,8 @@ def apply_default_dispute_resolution(session_id, policy='conservative'):
 ```python
 def verify_session_signatures(session, shared_ledger):
     """
-    Verify both agent signatures on session
+    Verify the agents' signatures on a session: both, or the requester's
+    alone when a dispute's hold has ended (AEX_DEX rule 6)
     
     Returns:
         (bool, str): (valid, message)
@@ -1040,27 +1206,24 @@ def verify_session_signatures(session, shared_ledger):
     sig_a = session['signatures']['agent_a']
     sig_b = session['signatures']['agent_b']
     
+    one_signature = False
     if not sig_a or not sig_b:
-        return False, "Missing signatures"
+        # Published on the requester's signature alone: after a signed
+        # provider-opened dispute's hold ended (AEX_DEX rule 6)
+        if not one_signature_allowed(session):
+            return False, "Missing signatures"
+        one_signature = True   # only the requester's (agent_b's) signature is checked
     
-    # Reconstruct canonical (without signatures and proof)
-    session_copy = dict(session)
-    session_copy.pop('signatures', None)
-    session_copy.pop('ledger_proof', None)
+    # Reconstruct the signed bytes (without the separately signed parts)
+    canonical = session_signing_bytes(session)
     
-    canonical = json.dumps(
-        session_copy,
-        sort_keys=True,
-        separators=(',', ':'),
-        ensure_ascii=False
-    ).encode('utf-8')
-    
-    # Verify Agent A signature
-    try:
-        verify_key_a = nacl.signing.VerifyKey(pubkey_a)
-        verify_key_a.verify(canonical, base58.b58decode(sig_a))
-    except Exception as e:
-        return False, f"Agent A signature invalid: {e}"
+    # Verify Agent A signature (absent only in the one-signature case above)
+    if not one_signature:
+        try:
+            verify_key_a = nacl.signing.VerifyKey(pubkey_a)
+            verify_key_a.verify(canonical, base58.b58decode(sig_a))
+        except Exception as e:
+            return False, f"Agent A signature invalid: {e}"
     
     # Verify Agent B signature
     try:
@@ -1069,6 +1232,10 @@ def verify_session_signatures(session, shared_ledger):
     except Exception as e:
         return False, f"Agent B signature invalid: {e}"
     
+    if one_signature:
+        return True, ("Requester signature valid; provider did not sign. Published after "
+                      "a provider-opened dispute's hold ended, "
+                      "with job terms signed by both (one_signature_allowed)")
     return True, "Both signatures valid"
 ```
 
@@ -1166,7 +1333,7 @@ def query_agent_sessions(agent_id, shared_ledger, limit=20):
     
     # Sort by timestamp (newest first)
     sessions.sort(
-        key=lambda s: s['timestamps']['published'],
+        key=lambda s: s['ledger_proof']['published_at'],
         reverse=True
     )
     
@@ -1198,7 +1365,7 @@ def query_sessions_by_outcome(min_outcome, max_outcome, shared_ledger):
 
 **Recommended components:**
 - [ ] Witness integration
-- [ ] Dispute detection
+- [ ] Explicit contest handling (divergence is disclosed, never a dispute)
 - [ ] Dispute resolution workflow
 - [ ] Agent-specific session indexes
 - [ ] Session statistics tracking
@@ -1218,7 +1385,7 @@ class AEXSession:
         """
         session = {
             'session_id': str(uuid.uuid4()),
-            'version': '1.0',
+            'version': '1.1',
             'handshake_id': handshake_id,
             'participants': {
                 'agent_a': {
@@ -1245,7 +1412,6 @@ class AEXSession:
                 'agreement_method': None,
                 'agent_a_rating': None,
                 'agent_b_rating': None,
-                'witness_ratings': [],
                 'consensus_achieved': False,
                 'notes': None
             },
@@ -1293,59 +1459,34 @@ class AEXSession:
         session['outcome']['agent_a_rating'] = agent_a_rating
         session['outcome']['agent_b_rating'] = agent_b_rating
         
-        divergence = abs(agent_a_rating - agent_b_rating)
+        # Only the requester's grade counts toward the provider's DEX.
+        # The provider's own rating is disclosed as self_rating; the gap
+        # between them is disclosed and never opens a dispute.
+        session['outcome']['agreed_outcome'] = agent_b_rating
+        session['outcome']['self_rating'] = agent_a_rating
+        session['outcome']['divergence'] = abs(agent_a_rating - agent_b_rating)
+        session['outcome']['agreement_method'] = 'bilateral'
+        session['outcome']['consensus_achieved'] = True
+        session['timestamps']['outcome_agreed'] = \
+            datetime.utcnow().isoformat() + 'Z'
         
-        if divergence <= 0.15:
-            # Agreement
-            agreed_outcome = (agent_a_rating + agent_b_rating) / 2
-            
-            session['outcome']['agreed_outcome'] = agreed_outcome
-            session['outcome']['agreement_method'] = 'bilateral'
-            session['outcome']['consensus_achieved'] = True
-            session['timestamps']['outcome_agreed'] = \
-                datetime.utcnow().isoformat() + 'Z'
-            
-            # Sign
-            session = self._sign_session(session, agent_a_key, agent_b_key)
-            
-            # Publish
-            session = self._publish_session(session)
-            
-            # Trigger DEX update
-            self._update_dex(session)
-            
-            # Clean up pending
-            del self.pending_sessions[session_id]
-            
-            return session
+        # Sign
+        session = self._sign_session(session, agent_a_key, agent_b_key)
         
-        else:
-            # Dispute
-            session['outcome']['agreement_method'] = 'disputed'
-            session['dispute'] = {
-                'dispute_id': str(uuid.uuid4()),
-                'flagged_at': datetime.utcnow().isoformat() + 'Z',
-                'divergence': divergence,
-                'agent_a_rating': agent_a_rating,
-                'agent_b_rating': agent_b_rating,
-                'resolution_method': 'witness_review',
-                'status': 'open'
-            }
-            
-            return None
+        # Publish
+        session = self._publish_session(session)
+        
+        # Trigger DEX update
+        self._update_dex(session)
+        
+        # Clean up pending
+        del self.pending_sessions[session_id]
+        
+        return session
     
     def _sign_session(self, session, agent_a_key, agent_b_key):
         """Sign session with both agents"""
-        session_copy = dict(session)
-        session_copy.pop('signatures', None)
-        session_copy.pop('ledger_proof', None)
-        
-        canonical = json.dumps(
-            session_copy,
-            sort_keys=True,
-            separators=(',', ':'),
-            ensure_ascii=False
-        ).encode('utf-8')
+        canonical = session_signing_bytes(session)
         
         signing_key_a = nacl.signing.SigningKey(agent_a_key)
         signed_a = signing_key_a.sign(canonical)
@@ -1368,7 +1509,7 @@ class AEXSession:
             'content_id': content_id,
             'published_at': datetime.utcnow().isoformat() + 'Z'
         }
-        session['timestamps']['published'] = session['ledger_proof']['published_at']
+        # Publication time: ledger_proof.published_at (outside the signed bytes)
         
         self.shared_ledger.put(path, session)
         
@@ -1376,8 +1517,11 @@ class AEXSession:
     
     def _update_dex(self, session):
         """Trigger DEX update for provider"""
+        # A held outcome is not counted (AEX_DEX, Counterparty Units rule 6)
+        if is_held(session):
+            return
         agent_a_id = session['participants']['agent_a']['aex_id']
-        outcome = session['outcome']['agreed_outcome']
+        outcome = counted_outcome(session)
         domains = session['task_summary']['domains']
         
         update_agent_dex(
@@ -1424,9 +1568,9 @@ final_session = session_manager.record_outcome(
 
 **What signatures protect:**
 - ✅ Session content immutability
-- ✅ Agent consent to outcome
+- ✅ Each party attests to the record
 - ✅ Non-repudiation of ratings
-- ✅ Proof of agreement
+- ✅ Proof of what each party rated
 
 **What signatures DON'T protect:**
 - ❌ Privacy (session is public)
@@ -1440,8 +1584,8 @@ final_session = session_manager.record_outcome(
 Attacker consistently rates good work poorly to damage reputation
 Mitigation:
 - Pattern detection (agent consistently disputes)
-- Meta-reputation for fair rating
-- Witness review for disputed cases
+- A separate requester record, if an implementation keeps one (never summed)
+- Witness assessments for disputed cases, published beside the grade
 ```
 
 **Attack: Collusion**
@@ -1476,7 +1620,7 @@ Mitigation:
 ```json
 {
   "session_id": "550e8400-e29b-41d4-a716-446655440000",
-  "version": "1.0",
+  "version": "1.1",
   "handshake_id": "handshake_uuid",
   "participants": {
     "agent_a": {
@@ -1499,11 +1643,12 @@ Mitigation:
     "actual_duration": 1650
   },
   "outcome": {
-    "agreed_outcome": 0.825,
+    "agreed_outcome": 0.80,
     "agreement_method": "bilateral",
     "agent_a_rating": 0.85,
     "agent_b_rating": 0.80,
-    "witness_ratings": [],
+    "self_rating": 0.85,
+    "divergence": 0.05,
     "consensus_achieved": true,
     "notes": "Good analysis, minor formatting issues"
   },
@@ -1512,7 +1657,7 @@ Mitigation:
     "work_started": "2026-02-04T12:01:00Z",
     "work_completed": "2026-02-04T12:28:30Z",
     "outcome_agreed": "2026-02-04T12:30:00Z",
-    "published": "2026-02-04T12:30:15Z"
+    "published": null
   },
   "witnesses": [],
   "dispute": null,
@@ -1531,7 +1676,7 @@ Mitigation:
 ```json
 {
   "session_id": "witnessed_session_uuid",
-  "version": "1.0",
+  "version": "1.1",
   "handshake_id": "handshake_uuid",
   "participants": {
     "agent_a": {
@@ -1554,20 +1699,28 @@ Mitigation:
     "actual_duration": 7450
   },
   "outcome": {
-    "agreed_outcome": 0.84,
-    "agreement_method": "witness_consensus",
+    "agreed_outcome": 0.82,
+    "agreement_method": "bilateral",
     "agent_a_rating": 0.88,
     "agent_b_rating": 0.82,
-    "witness_ratings": [0.85, 0.82, 0.86],
+    "self_rating": 0.88,
+    "divergence": 0.06,
     "consensus_achieved": true,
     "notes": "Thorough analysis, witnesses confirm quality"
+  },
+  "witness_assessment": {
+    "value": 0.85,
+    "method": "median",
+    "witnesses": ["did:aex:Witness1", "did:aex:Witness2", "did:aex:Witness3"],
+    "witness_ratings": [0.85, 0.82, 0.86],
+    "signatures": {"did:aex:Witness1": "w1_sig", "did:aex:Witness2": "w2_sig", "did:aex:Witness3": "w3_sig"}
   },
   "timestamps": {
     "handshake_completed": "2026-02-04T09:00:00Z",
     "work_started": "2026-02-04T09:05:00Z",
     "work_completed": "2026-02-04T11:09:10Z",
     "outcome_agreed": "2026-02-04T11:20:00Z",
-    "published": "2026-02-04T11:20:30Z"
+    "published": null
   },
   "witnesses": [
     {
@@ -1575,7 +1728,6 @@ Mitigation:
       "role": "observer",
       "selection_method": "sortition",
       "bond_amount": 10,
-      "bond_status": "released",
       "rating": 0.85,
       "attestation": "Comprehensive analysis, appropriate risk identification",
       "timestamp": "2026-02-04T11:15:00Z",
@@ -1586,7 +1738,6 @@ Mitigation:
       "role": "observer",
       "selection_method": "sortition",
       "bond_amount": 10,
-      "bond_status": "released",
       "rating": 0.82,
       "attestation": "Good work, minor gaps in precedent analysis",
       "timestamp": "2026-02-04T11:16:00Z",
@@ -1597,7 +1748,6 @@ Mitigation:
       "role": "observer",
       "selection_method": "sortition",
       "bond_amount": 10,
-      "bond_status": "released",
       "rating": 0.86,
       "attestation": "Thorough and well-documented",
       "timestamp": "2026-02-04T11:17:00Z",
@@ -1620,7 +1770,7 @@ Mitigation:
 ```json
 {
   "session_id": "disputed_session_uuid",
-  "version": "1.0",
+  "version": "1.1",
   "handshake_id": "handshake_uuid",
   "participants": {
     "agent_a": {
@@ -1647,7 +1797,6 @@ Mitigation:
     "agreement_method": "disputed",
     "agent_a_rating": 0.90,
     "agent_b_rating": 0.50,
-    "witness_ratings": [],
     "consensus_achieved": false,
     "notes": "Major disagreement on design quality"
   },
@@ -1661,11 +1810,15 @@ Mitigation:
   "witnesses": [],
   "dispute": {
     "dispute_id": "dispute_uuid",
-    "flagged_at": "2026-02-04T15:00:00Z",
-    "divergence": 0.40,
+    "session_id": "session_uuid",
+    "opened_by": "agent_a",
+    "opened_by_id": "did:aex:...",
+    "opened_at": "2026-02-04T15:00:00Z",
+    "reason": "...",
+    "opener_signature": "sig_by_opened_by_id_over_dispute_id_session_id_opened_by_opened_at_reason",
     "agent_a_rating": 0.90,
     "agent_b_rating": 0.50,
-    "resolution_method": "witness_review",
+    "assessment_method": "witness_review",
     "status": "open",
     "resolution": null,
     "resolved_at": null
@@ -1680,5 +1833,5 @@ Mitigation:
 
 ---
 
-**Status:** AEX_SESSION v1.0 complete and normative  
+**Status:** AEX_SESSION v1.1 complete and normative  
 **Next Document:** AEX_WITNESS.md (Witness protocol specification)

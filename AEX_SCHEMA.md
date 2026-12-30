@@ -1,8 +1,8 @@
-# AEX Protocol v1.0 - JSON Schemas
+# AEX Protocol v1.1 - JSON Schemas
 ## Formal Data Structure Definitions and Validation
 
 **Last Updated:** February 5, 2026  
-**Version:** 1.0 (HEX Integrated)
+**Version:** 1.1 (HEX Integrated)
 
 ---
 
@@ -13,7 +13,7 @@
 3. [AEX_ID Schemas](#aex_id-schemas)
 4. [AEX_REP Schemas](#aex_rep-schemas)
 5. [AEX_DEX Schemas](#aex_dex-schemas)
-6. [AEX_HEX Schemas](#aex_hex-schemas) â† **NEW**
+6. [AEX_HEX Schemas](#aex_hex-schemas) ← **NEW**
 7. [AEX_SESSION Schemas](#aex_session-schemas)
 8. [AEX_WITNESS Schemas](#aex_witness-schemas)
 9. [Handshake Schemas](#handshake-schemas)
@@ -30,7 +30,7 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
 - **AEX_ID** - Identity and lineage
 - **AEX_REP** - Authority and delegation
 - **AEX_DEX** - Behavioral reliability
-- **AEX_HEX** - Experience and capability â† **NEW**
+- **AEX_HEX** - Experience and capability ← **NEW**
 
 **Purpose:**
 - Formal specification of data formats
@@ -120,7 +120,7 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aex-protocol.org/schemas/v1.0/identity.json",
+  "$id": "https://aex-protocol.org/schemas/v1.1/identity.json",
   "title": "AEX Identity",
   "description": "Complete agent identity with lineage and fork history",
   "type": "object",
@@ -233,23 +233,37 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aex-protocol.org/schemas/v1.0/fork_event.json",
+  "$id": "https://aex-protocol.org/schemas/v1.1/fork_event.json",
   "title": "AEX Fork Event",
   "description": "Record of agent fork/evolution",
   "type": "object",
   "required": [
     "fork_id",
+    "registered_as",
     "parent_id",
     "child_id",
     "fork_type",
-    "claimed_weight",
-    "enforced_weight",
     "timestamp",
-    "signature"
+    "initiator"
+  ],
+  "allOf": [
+    {
+      "if": {"properties": {"initiator": {"properties": {"kind": {"not": {"const": "platform"}}}}}},
+      "then": {"required": ["signature"]}
+    },
+    {
+      "if": {"properties": {"registered_as": {"const": "new_agent"}}},
+      "then": {"required": ["child_signature"]}
+    }
   ],
   "properties": {
     "fork_id": {
       "$ref": "#/$defs/uuid"
+    },
+    "registered_as": {
+      "type": "string",
+      "enum": ["same_agent", "new_agent"],
+      "description": "same_agent: the agent keeps its AEX_ID and child_id MUST equal parent_id. new_agent: child_id MUST differ from parent_id, and child_signature is required."
     },
     "parent_id": {
       "$ref": "#/$defs/aex_id"
@@ -259,37 +273,21 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
     },
     "fork_type": {
       "type": "string",
-      "enum": ["bugfix", "minor", "major", "override", "custom"],
-      "description": "Fork type determines maximum inheritance weight and probation observation window. bugfix=1.0/5, minor=0.8/10, major=0.5/20, override=0.1/50."
-    },
-    "claimed_weight": {
-      "type": "number",
-      "minimum": 0.0,
-      "maximum": 1.0,
-      "description": "Continuity weight claimed by parent"
-    },
-    "enforced_weight": {
-      "type": "number",
-      "minimum": 0.0,
-      "maximum": 1.0,
-      "description": "Protocol-enforced weight based on fork_type"
-    },
-    "observation_target": {
-      "type": "integer",
-      "minimum": 0,
-      "description": "Probation observation window in number of completed interactions. See AEX_DEX Probation System for exit conditions."
-    },
-    "min_observations": {
-      "type": "integer",
-      "minimum": 0,
-      "description": "Minimum interactions before accelerated exit assessment is allowed."
+      "enum": ["bugfix", "minor", "major", "override"],
+      "description": "The fork's type, part of the shared record. Its weight λ is each marketplace's setting (reference: bugfix=1.0, minor=0.8, major=0.5, override=0.1; AEX_DEX, Settings and Translation). The event carries no λ. The type sets no observation window."
     },
     "timestamp": {
       "$ref": "#/$defs/timestamp"
     },
-    "author": {
-      "$ref": "#/$defs/aex_id",
-      "description": "Entity that initiated fork"
+    "initiator": {
+      "type": "object",
+      "required": ["kind", "id", "signature"],
+      "properties": {
+        "kind": {"type": "string", "enum": ["agent", "operator", "platform"]},
+        "id": {"$ref": "#/$defs/aex_id"},
+        "signature": {"$ref": "#/$defs/signature"}
+      },
+      "description": "Who triggered the fork, signed by them. The discount never depends on the initiator."
     },
     "reason": {
       "type": "string",
@@ -307,7 +305,15 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
     },
     "signature": {
       "$ref": "#/$defs/signature",
-      "description": "Parent's signature authorizing fork"
+      "description": "Parent's signature authorizing fork. Required unless the initiator is a platform. Without it a non-platform event is a lineage claim and inherits nothing; a platform event applies only to that platform's own ratings."
+    },
+    "child_signature": {
+      "$ref": "#/$defs/signature",
+      "description": "Required for new_agent: the child's key binds itself to the lineage."
+    },
+    "countersigns_fork_id": {
+      "$ref": "#/$defs/uuid",
+      "description": "On an event that adds the agent's signature to an earlier platform-initiated fork: that fork's fork_id. The earlier event is superseded, never deleted."
     }
   }
 }
@@ -322,7 +328,7 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aex-protocol.org/schemas/v1.0/representation.json",
+  "$id": "https://aex-protocol.org/schemas/v1.1/representation.json",
   "title": "AEX Representation Token",
   "description": "Delegation of authority from human to agent",
   "type": "object",
@@ -433,7 +439,7 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aex-protocol.org/schemas/v1.0/revocation.json",
+  "$id": "https://aex-protocol.org/schemas/v1.1/revocation.json",
   "title": "AEX Revocation Event",
   "description": "Revocation of delegation token",
   "type": "object",
@@ -491,7 +497,7 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aex-protocol.org/schemas/v1.0/dex_parameters.json",
+  "$id": "https://aex-protocol.org/schemas/v1.1/dex_parameters.json",
   "title": "AEX DEX Parameters",
   "description": "Behavioral reliability reputation parameters for an agent",
   "type": "object",
@@ -500,21 +506,25 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
     "alpha",
     "beta",
     "last_updated",
-    "last_session"
+    "last_session",
+    "counterparty_units",
+    "unit_basis",
+    "spec_version"
   ],
+  "anyOf": [{"required": ["settings_ref"]}, {"required": ["settings"]}],
   "properties": {
     "agent_id": {
       "$ref": "#/$defs/aex_id"
     },
     "alpha": {
       "type": "number",
-      "minimum": 0,
-      "description": "Success evidence parameter (Beta distribution)"
+      "exclusiveMinimum": 0,
+      "description": "Success evidence: 2c + the weighted sum of unit means (AEX_DEX, Inheritance). Positive; can be below 1 after a fork"
     },
     "beta": {
       "type": "number",
-      "minimum": 0,
-      "description": "Failure evidence parameter (Beta distribution)"
+      "exclusiveMinimum": 0,
+      "description": "Failure evidence: 2(1 - c) + the weighted sum of (1 - unit means). Positive; can be below 1 after a fork"
     },
     "last_updated": {
       "$ref": "#/$defs/timestamp"
@@ -523,18 +533,77 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
       "$ref": "#/$defs/uuid",
       "description": "Most recent session ID that updated DEX"
     },
+    "counterparty_units": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Distinct counterparty units behind this record (AEX_DEX, Counterparty Units)"
+    },
+    "unit_basis": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Merges applied to form counterparty units, from a registered list; [\"lineage\"] is the public default"
+    },
+    "spec_version": {
+      "type": "string",
+      "description": "Protocol release this record was computed under, e.g. \"1.1\". A session's existing version field is the same quantity"
+    },
+    "settings_ref": {
+      "type": "string",
+      "description": "The marketplace settings this rating was computed under, by name or link (\"aex-reference-1.1\" for the reference set). This or settings is required"
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "fork_lambda": {
+          "type": "object",
+          "properties": {
+            "bugfix": {"type": "number", "minimum": 0, "maximum": 1},
+            "minor": {"type": "number", "minimum": 0, "maximum": 1},
+            "major": {"type": "number", "minimum": 0, "maximum": 1},
+            "override": {"type": "number", "minimum": 0, "maximum": 1}
+          }
+        }
+      },
+      "description": "The settings inline: λ for each fork type and every value that differs from the reference set (AEX_DEX, Settings and Translation)"
+    },
+    "segment_evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["units", "sum_means"],
+        "properties": {
+          "fork_id": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/uuid"}], "description": "The fork that began this segment; null for the first"},
+          "units": {"type": "integer", "minimum": 0, "description": "Counterparty units whose latest segment this is"},
+          "sum_means": {"type": "number", "minimum": 0, "description": "The sum of those units' means, undiscounted"}
+        }
+      },
+      "description": "The undiscounted record by segment, oldest first: with the fork events, all another marketplace needs to recompute under its own settings. MUST be available; MAY be released at intervals (AEX_DEX, Settings and Translation)"
+    },
+    "witnessed_unit_share": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Share of units with at least one witnessed outcome"
+    },
+    "witness_lineages": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Distinct witness lineages behind witnessed_unit_share"
+    },
     "fork_lineage": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["parent_id", "fork_id", "fork_weight", "inherited_at"],
+        "required": ["parent_id", "fork_id", "fork_type", "inherited_at"],
         "properties": {
           "parent_id": {"$ref": "#/$defs/aex_id"},
           "fork_id": {"$ref": "#/$defs/uuid"},
+          "fork_type": {"type": "string", "enum": ["bugfix", "minor", "major", "override"]},
           "fork_weight": {
             "type": "number",
             "minimum": 0,
-            "maximum": 1
+            "maximum": 1,
+            "description": "The λ this publisher applied (its own setting for fork_type)"
           },
           "inherited_at": {"$ref": "#/$defs/timestamp"},
           "parent_dex": {
@@ -548,64 +617,22 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
       },
       "description": "Fork inheritance chain"
     },
-    "probation": {
-      "type": "object",
-      "properties": {
-        "active": {
-          "type": "boolean",
-          "default": false
-        },
-        "fork_id": {
-          "$ref": "#/$defs/uuid"
-        },
-        "fork_type": {
-          "type": "string",
-          "enum": ["bugfix", "minor", "major", "override"]
-        },
-        "started_at": {"$ref": "#/$defs/timestamp"},
-        "pre_fork_dex": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1,
-          "description": "Parent DEX score at moment of fork. Baseline for accelerated exit."
-        },
-        "observation_target": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Total interactions required for standard probation exit."
-        },
-        "min_observations": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Minimum interactions before accelerated exit assessment."
-        },
-        "interactions_completed": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "successful_interactions": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "outcomes": {
-          "type": "array",
-          "items": {"type": "number", "minimum": 0, "maximum": 1},
-          "description": "Recorded outcomes during probation window."
-        },
-        "exit_type": {
-          "oneOf": [
-            {"type": "null"},
-            {"type": "string", "enum": ["accelerated", "standard"]}
-          ],
-          "description": "How probation ended. Null while active."
-        },
-        "exited_at": {
-          "oneOf": [
-            {"type": "null"},
-            {"$ref": "#/$defs/timestamp"}
-          ]
+    "since_forks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["fork_id", "fork_type", "forked_at", "jobs", "counterparty_units", "alpha", "beta"],
+        "properties": {
+          "fork_id": {"$ref": "#/$defs/uuid"},
+          "fork_type": {"type": "string", "enum": ["bugfix", "minor", "major", "override"]},
+          "forked_at": {"$ref": "#/$defs/timestamp", "description": "When the ledger recorded the fork event"},
+          "jobs": {"type": "integer", "minimum": 0, "description": "Counted outcomes since this fork"},
+          "counterparty_units": {"type": "integer", "minimum": 0, "description": "Distinct counterparty units since this fork"},
+          "alpha": {"type": "number", "minimum": 1, "description": "1 + the sum of the unit means since this fork"},
+          "beta": {"type": "number", "minimum": 1, "description": "1 + the sum of (1 - the unit means) since this fork"}
         }
-      }
+      },
+      "description": "One entry per fork, newest first; each counts everything after that fork (AEX_DEX, Since-Fork Facts). Empty if the agent has never forked. Nothing clears; a publisher MUST show these with the score and confidence, and a compact display MUST include the latest fork and the deepest (biggest type, most recent among ties)"
     },
     "metadata": {
       "type": "object",
@@ -633,7 +660,7 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aex-protocol.org/schemas/v1.0/dex_update.json",
+  "$id": "https://aex-protocol.org/schemas/v1.1/dex_update.json",
   "title": "AEX DEX Update Event",
   "description": "Event recording DEX parameter update after interaction",
   "type": "object",
@@ -657,15 +684,14 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
       "$ref": "#/$defs/outcome"
     },
     "weight": {
-      "type": "number",
-      "minimum": 0,
-      "description": "Interaction weight"
+      "const": 1.0,
+      "description": "Fixed at 1.0: there are no interaction weights. Inherited outcomes are scaled by lineage_factor, not by weight"
     },
     "lineage_factor": {
       "type": "number",
       "minimum": 0,
       "maximum": 1,
-      "description": "Fork-based discount factor"
+      "description": "Fork discount for an inherited counterparty unit (the product of this publisher's λ over the forks since its evidence), applied at the forks; 1.0 otherwise"
     },
     "alpha_old": {
       "type": "number",
@@ -709,7 +735,7 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aex-protocol.org/schemas/v1.0/hex.json",
+  "$id": "https://aex-protocol.org/schemas/v1.1/hex.json",
   "title": "AEX_HEX",
   "description": "Experience corpus and capability signaling for agent specialization",
   "type": "object",
@@ -837,7 +863,7 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aex-protocol.org/schemas/v1.0/hex_update.json",
+  "$id": "https://aex-protocol.org/schemas/v1.1/hex_update.json",
   "title": "AEX HEX Update Event",
   "description": "Event recording HEX corpus update after domain-specific interaction",
   "type": "object",
@@ -907,7 +933,7 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aex-protocol.org/schemas/v1.0/hex_summary.json",
+  "$id": "https://aex-protocol.org/schemas/v1.1/hex_summary.json",
   "title": "AEX HEX Summary",
   "description": "Compact HEX representation for handshake exchange",
   "type": "object",
@@ -933,7 +959,7 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
           "confidence": {"$ref": "#/$defs/confidence"}
         }
       },
-      "description": "Top N domains by (count Ã— confidence)"
+      "description": "Top N domains by (count × confidence)"
     },
     "total_experience": {
       "type": "integer",
@@ -961,7 +987,7 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aex-protocol.org/schemas/v1.0/session.json",
+  "$id": "https://aex-protocol.org/schemas/v1.1/session.json",
   "title": "AEX Session",
   "description": "Record of agent-to-agent interaction with outcomes",
   "type": "object",
@@ -984,20 +1010,48 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
     },
     "agent_a": {
       "$ref": "#/$defs/aex_id",
-      "description": "Initiating agent"
+      "description": "Provider: the agent that did the work and whose DEX the outcome updates"
     },
     "agent_b": {
       "$ref": "#/$defs/aex_id",
-      "description": "Counterparty agent"
+      "description": "Requester: the agent whose grade (outcome) is counted"
     },
     "outcome": {
-      "$ref": "#/$defs/outcome"
+      "$ref": "#/$defs/outcome",
+      "description": "The counted outcome: the requester's (agent_b's) grade of the provider's work"
+    },
+    "version": {
+      "type": "string",
+      "description": "Protocol release the session was recorded under (the spec_version of AEX_DEX), e.g. \"1.1\""
     },
     "weight": {
+      "const": 1.0,
+      "description": "Fixed at 1.0: there are no interaction weights (AEX_DEX, Counterparty Units)"
+    },
+    "self_rating": {
+      "$ref": "#/$defs/outcome",
+      "description": "The provider's rating of its own work. Shown beside the outcome; never folded into any DEX"
+    },
+    "divergence": {
       "type": "number",
       "minimum": 0,
-      "default": 1.0,
-      "description": "Interaction weight for DEX calculation"
+      "maximum": 1,
+      "description": "Gap between self_rating and the counterparty's grade. Disclosed; it does not open a dispute"
+    },
+    "witness_assessment": {
+      "type": "object",
+      "properties": {
+        "value": {"$ref": "#/$defs/outcome"},
+        "method": {"type": "string"},
+        "witnesses": {"type": "array", "items": {"$ref": "#/$defs/aex_id"}},
+        "witness_ratings": {"type": "array", "items": {"$ref": "#/$defs/outcome"}},
+        "signatures": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/signature"},
+          "description": "One signature per witness, keyed by its AEX_ID"
+        }
+      },
+      "description": "Witness consensus, a top-level object signed by its own witnesses and outside the parties' signed body (AEX_Session, Signature Requirements). Published beside the counted grade; leaving it out of a record changes no grade. In v1.1 it never changes the counted grade"
     },
     "task_summary": {
       "type": "object",
@@ -1037,7 +1091,8 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
     },
     "signatures": {
       "type": "object",
-      "required": ["agent_a"],
+      "required": ["agent_b"],
+      "description": "agent_b (the requester) always signs: its signed grade is the counted outcome. agent_a (the provider) signs too, except for a session published after a hold ended, which then carries the session terms signed by both before work began (AEX_Session, Dispute Handling)",
       "properties": {
         "agent_a": {
           "$ref": "#/$defs/signature"
@@ -1064,7 +1119,7 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aex-protocol.org/schemas/v1.0/witness.json",
+  "$id": "https://aex-protocol.org/schemas/v1.1/witness.json",
   "title": "AEX Witness Attestation",
   "description": "Third-party verification of session outcome",
   "type": "object",
@@ -1114,7 +1169,7 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
     "witness_stake": {
       "type": "number",
       "minimum": 0,
-      "description": "Optional stake placed by witness"
+      "description": "Optional stake posted by the witness. Same quantity as the bond (AEX_CANONICAL_SERIALIZATION §2.3); misconduct costs it, never DEX. The two names are left for Ook"
     }
   }
 }
@@ -1129,7 +1184,7 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aex-protocol.org/schemas/v1.0/handshake_request.json",
+  "$id": "https://aex-protocol.org/schemas/v1.1/handshake_request.json",
   "title": "AEX Handshake Request",
   "description": "Initial handshake from agent A to agent B with all primitives",
   "type": "object",
@@ -1203,7 +1258,7 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aex-protocol.org/schemas/v1.0/handshake_response.json",
+  "$id": "https://aex-protocol.org/schemas/v1.1/handshake_response.json",
   "title": "AEX Handshake Response",
   "description": "Response from agent B after evaluating all primitives",
   "type": "object",
@@ -1279,7 +1334,7 @@ This document provides **JSON Schema definitions** for all AEX protocol data str
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aex-protocol.org/schemas/v1.0/ledger_entry.json",
+  "$id": "https://aex-protocol.org/schemas/v1.1/ledger_entry.json",
   "title": "AEX Ledger Entry",
   "description": "Generic ledger entry for all event types including HEX",
   "type": "object",
@@ -1346,7 +1401,7 @@ When selecting an agent, both DEX and HEX must be evaluated together:
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aex-protocol.org/schemas/v1.0/agent_selection_criteria.json",
+  "$id": "https://aex-protocol.org/schemas/v1.1/agent_selection_criteria.json",
   "title": "Agent Selection Criteria",
   "description": "Combined DEX and HEX requirements for agent selection",
   "type": "object",
@@ -1378,10 +1433,16 @@ When selecting an agent, both DEX and HEX must be evaluated together:
       "$ref": "#/$defs/confidence",
       "description": "Minimum confidence in required domains"
     },
-    "allow_probation": {
-      "type": "boolean",
-      "default": false,
-      "description": "Whether to consider agents in probation"
+    "min_counterparties_since_fork": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "The hirer's own minimum of distinct counterparty units since a fork, in the scope since_fork_scope names (AEX_DEX, Since-Fork Facts). The protocol sets none: the default is 0"
+    },
+    "since_fork_scope": {
+      "enum": ["any", "bugfix", "minor", "major", "override"],
+      "default": "any",
+      "description": "Which fork the minimum counts from: \"any\" for the last fork of any type, or a fork type for the last fork of that type or bigger (override > major > minor > bugfix). By type, not λ, so it means the same at every marketplace. The hirer's choice"
     }
   }
 }
@@ -1394,21 +1455,36 @@ When an agent forks, both DEX and HEX are inherited with continuity weights:
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aex-protocol.org/schemas/v1.0/fork_inheritance.json",
+  "$id": "https://aex-protocol.org/schemas/v1.1/fork_inheritance.json",
   "title": "Fork Inheritance Record",
   "description": "Combined DEX and HEX inheritance from parent to child",
   "type": "object",
   "required": [
     "fork_id",
+    "registered_as",
     "parent_id",
     "child_id",
     "fork_weight",
     "dex_inheritance",
     "hex_inheritance"
   ],
+  "allOf": [
+    {
+      "if": {"properties": {"registered_as": {"const": "new_agent"}}},
+      "then": {"required": ["child_signature"]}
+    }
+  ],
   "properties": {
     "fork_id": {
       "$ref": "#/$defs/uuid"
+    },
+    "registered_as": {
+      "enum": ["same_agent", "new_agent"],
+      "description": "As in the Fork Event: same_agent keeps the AEX_ID; new_agent requires child_signature"
+    },
+    "child_signature": {
+      "type": "string",
+      "description": "The child's signature over the fork event; required when registered_as is new_agent"
     },
     "parent_id": {
       "$ref": "#/$defs/aex_id"
@@ -1420,7 +1496,7 @@ When an agent forks, both DEX and HEX are inherited with continuity weights:
       "type": "number",
       "minimum": 0,
       "maximum": 1,
-      "description": "Continuity weight (0.1, 0.5, or 1.0)"
+      "description": "The λ the publisher applied: its own setting for this fork's type (reference: 0.1, 0.5, 0.8 or 1.0)"
     },
     "dex_inheritance": {
       "type": "object",
@@ -1529,9 +1605,9 @@ hex_obj = {
 # Validate HEX
 try:
     validate(instance=hex_obj, schema=hex_schema)
-    print("âœ“ HEX object is valid")
+    print("✓ HEX object is valid")
 except ValidationError as e:
-    print(f"âœ— HEX validation error: {e.message}")
+    print(f"✗ HEX validation error: {e.message}")
     print(f"  Failed at path: {' -> '.join(str(p) for p in e.path)}")
 
 # Example: Joint DEX-HEX selection
@@ -1569,7 +1645,7 @@ task_reqs = {
 
 agent_dex_params = {'alpha': 85, 'beta': 15}
 valid, reason = validate_agent_for_task(agent_dex_params, hex_obj, task_reqs)
-print(f"\nAgent selection: {'âœ“ Valid' if valid else 'âœ— Invalid'} - {reason}")
+print(f"\nAgent selection: {'✓ Valid' if valid else '✗ Invalid'} - {reason}")
 ```
 
 ### JavaScript Validation Example (with HEX)
@@ -1607,9 +1683,9 @@ const hexObject = {
 // Validate HEX
 const hexValid = validateHex(hexObject);
 if (hexValid) {
-  console.log("âœ“ HEX object is valid");
+  console.log("✓ HEX object is valid");
 } else {
-  console.log("âœ— HEX validation errors:");
+  console.log("✗ HEX validation errors:");
   validateHex.errors.forEach(err => {
     console.log(`  ${err.instancePath}: ${err.message}`);
   });
@@ -1638,7 +1714,7 @@ function selectAgent(candidates, taskRequirements) {
     return true;
   });
   
-  // Rank by HEX (count Ã— confidence)
+  // Rank by HEX (count × confidence)
   eligible.sort((a, b) => {
     const scoreA = a.hex.experience
       .filter(e => taskRequirements.requiredDomains.includes(e.domain))
@@ -1711,12 +1787,13 @@ v{MAJOR}.{MINOR}.{PATCH}
 **Examples:**
 - v1.0.0 - Initial release with HEX
 - v1.0.1 - Bug fix in HEX schema
-- v1.1.0 - New optional HEX field added
+- v1.1.0 - Fork and counterparty rules
 - v2.0.0 - Breaking changes
 
 ### Version Compatibility
 
 **v1.x Guarantee:**
+- v1.0 → v1.1 is **not** backward compatible, as an exception to this guarantee: v1.1 adds required fields (for example `registered_as` and `initiator` on fork events) and fixes `weight` at 1.0. A v1.0 record does not validate against v1.1, and v1.1 schemas carry new `$id`s (see the package's version labels). From v1.1 on:
 - All v1.x schemas are backward compatible
 - New optional fields may be added
 - Required fields will not change
@@ -1737,9 +1814,9 @@ https://aex-protocol.org/schemas/v{VERSION}/{schema}.json
 
 **Examples:**
 ```
-https://aex-protocol.org/schemas/v1.0/identity.json
-https://aex-protocol.org/schemas/v1.0/hex.json
-https://aex-protocol.org/schemas/v1.0/dex_parameters.json
+https://aex-protocol.org/schemas/v1.1/identity.json
+https://aex-protocol.org/schemas/v1.1/hex.json
+https://aex-protocol.org/schemas/v1.1/dex_parameters.json
 ```
 
 ---
@@ -1749,7 +1826,7 @@ https://aex-protocol.org/schemas/v1.0/dex_parameters.json
 ### 1. Always Validate Before Signing
 
 ```python
-# âœ“ GOOD
+# ✓ GOOD
 def create_hex(data):
     # Validate first
     validate(instance=data, schema=hex_schema)
@@ -1805,10 +1882,10 @@ def validate_agent_profile(identity, dex, hex_obj):
 def validate_with_logging(data, schema, schema_name):
     try:
         validate(instance=data, schema=schema)
-        logger.info(f"âœ“ {schema_name} validation passed")
+        logger.info(f"✓ {schema_name} validation passed")
         return True
     except ValidationError as e:
-        logger.error(f"âœ— {schema_name} validation failed: {e.message}")
+        logger.error(f"✗ {schema_name} validation failed: {e.message}")
         logger.error(f"  Path: {e.path}")
         logger.error(f"  Schema: {schema['$id']}")
         logger.error(f"  Data: {json.dumps(data, indent=2)}")
@@ -1819,18 +1896,18 @@ def validate_with_logging(data, schema, schema_name):
 
 ## Status
 
-**SCHEMAS.md COMPLETE âœ“**
+**SCHEMAS.md COMPLETE ✓**
 
 **All Primitives Covered:**
-1. âœ“ AEX_ID - Identity and lineage
-2. âœ“ AEX_REP - Authority and delegation
-3. âœ“ AEX_DEX - Behavioral reliability
-4. âœ“ AEX_HEX - Experience and capability â† **INTEGRATED**
-5. âœ“ AEX_SESSION - Interaction records
-6. âœ“ AEX_WITNESS - Third-party attestation
-7. âœ“ Handshake - Protocol flow
-8. âœ“ Ledger - Event storage
-9. âœ“ Cross-primitive validation
+1. ✓ AEX_ID - Identity and lineage
+2. ✓ AEX_REP - Authority and delegation
+3. ✓ AEX_DEX - Behavioral reliability
+4. ✓ AEX_HEX - Experience and capability ← **INTEGRATED**
+5. ✓ AEX_SESSION - Interaction records
+6. ✓ AEX_WITNESS - Third-party attestation
+7. ✓ Handshake - Protocol flow
+8. ✓ Ledger - Event storage
+9. ✓ Cross-primitive validation
 
 **Total Schemas:** 15+ formal JSON schemas  
 **Coverage:** Complete protocol with all four core primitives  
@@ -1852,4 +1929,4 @@ def validate_with_logging(data, schema, schema_name):
 
 ---
 
-**End of AEX_SCHEMA v1.0 (HEX Integrated)**
+**End of AEX_SCHEMA v1.1 (HEX Integrated)**

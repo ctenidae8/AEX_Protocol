@@ -3,7 +3,7 @@
 
 **Date:** 2026-02-08
 **Stage:** DRAFT v2 (incorporates founder + external review feedback)
-**Spec Version:** AEX_CANON v1.0.0
+**Spec Version:** AEX_CANON v1.1.0
 
 ---
 
@@ -39,6 +39,7 @@ Without this specification, the following scenario is possible and fatal:
 ```
 Implementation A serializes:  {"alpha":2.0,"beta":2.0}
 Implementation B serializes:  {"alpha": 2.0, "beta": 2.0}
+(illustrative values; the protocol prior is alpha = beta = 1.0, see AEX_DEX)
 
 Same logical object → different bytes → different signatures → verification fails
 ```
@@ -101,18 +102,26 @@ Float field with value 2.500: 2.5  (additional zeros MUST NOT be added)
 
 | Field Name | Type | Serialization | Appears In |
 |-----------|------|---------------|------------|
-| `alpha` | float | `2.0` | AEX_DEX |
-| `beta` | float | `2.0` | AEX_DEX |
+| `alpha` | float | `1.0` | AEX_DEX |
+| `beta` | float | `1.0` | AEX_DEX |
 | `outcome` | float | `0.85` | AEX_SESSION, AEX_WITNESS |
 | `weight` | float | `1.0` | AEX_SESSION |
 | `confidence` | float | `0.95` | AEX_HEX, AEX_WITNESS |
 | `score` | float | `0.833` | AEX_DEX |
 | `amount` | float | `10.0` | payment, bond, stake |
-| `claimed_weight` | float | `0.5` | Fork Event |
-| `enforced_weight` | float | `0.5` | Fork Event |
+| `fork_weight` | float | `0.5` | DEX `fork_lineage` (the publisher's λ; a fork event carries none) |
+| `sum_means` | float | `9.4` | DEX `segment_evidence` |
+| `self_rating` | float | `0.85` | AEX_SESSION |
+| `divergence` | float | `0.05` | AEX_SESSION |
+| `witnessed_unit_share` | float | `0.4` | AEX_DEX |
+| `value` | float | `0.85` | `witness_assessment` (AEX_SESSION, top level); a numeric `value` anywhere is float-typed |
+| `witness_ratings` | array of float | `[0.85, 0.82]` | `witness_assessment` (AEX_SESSION). The reference serializers key types by field name and do not yet type array elements (a v1.0 limitation recorded for v1.2), so producers MUST write these elements as floats |
 | `count` | integer | `42` | AEX_HEX |
 | `count_delta` | integer | `1` | HEX Update |
-| `probation_period` | integer | `1209600` | Fork Event |
+| `jobs` | integer | `3` | `since_forks` entries (AEX_DEX) |
+| `units` | integer | `12` | DEX `segment_evidence` |
+| `counterparty_units` | integer | `48` | AEX_DEX |
+| `witness_lineages` | integer | `12` | AEX_DEX |
 | `max_concurrent_sessions` | integer | `3` | Marketplace (non-protocol) |
 | `tokens_input` | integer | `1500` | Compute record (non-protocol) |
 | `tokens_output` | integer | `800` | Compute record (non-protocol) |
@@ -150,11 +159,13 @@ import math
 # Field-type registry (normative)
 AEX_FLOAT_FIELDS = frozenset({
     'alpha', 'beta', 'outcome', 'weight', 'confidence', 'score',
-    'amount', 'claimed_weight', 'enforced_weight'
+    'amount', 'fork_weight', 'sum_means',
+    'self_rating', 'divergence', 'witnessed_unit_share', 'value'
 })
 
 AEX_INTEGER_FIELDS = frozenset({
-    'count', 'count_delta', 'probation_period',
+    'count', 'count_delta', 'jobs', 'units',
+    'counterparty_units', 'witness_lineages',
     'max_concurrent_sessions', 'tokens_input', 'tokens_output',
     'duration_ms'
 })
@@ -227,7 +238,8 @@ def _prepare(obj, parent_key=None):
 // Field-type registry (normative)
 const AEX_FLOAT_FIELDS = new Set([
     'alpha', 'beta', 'outcome', 'weight', 'confidence', 'score',
-    'amount', 'claimed_weight', 'enforced_weight'
+    'amount', 'fork_weight', 'sum_means',
+    'self_rating', 'divergence', 'witnessed_unit_share', 'value'
 ]);
 
 const AEX_SET_LIKE_ARRAYS = new Set([
@@ -302,7 +314,8 @@ use std::collections::BTreeMap;
 
 const AEX_FLOAT_FIELDS: &[&str] = &[
     "alpha", "beta", "outcome", "weight", "confidence", "score",
-    "amount", "claimed_weight", "enforced_weight",
+    "amount", "fork_weight", "sum_means",
+    "self_rating", "divergence", "witnessed_unit_share", "value",
 ];
 
 const AEX_SET_LIKE_ARRAYS: &[&str] = &[
@@ -398,7 +411,9 @@ VERIFICATION:
 
 ### §1.6 Test Vectors
 
-Conforming implementations MUST produce byte-identical output for Tests 1-6 and MUST reject inputs in Test 7.
+Conforming implementations MUST produce byte-identical output for Tests 1-8 and MUST reject inputs in Test 9.
+
+*The alpha and beta values in these test vectors are illustrative serialization inputs, not the protocol prior (which is 1.0; see AEX_DEX).*
 
 **Test 1: Simple object with key ordering**
 ```
@@ -617,7 +632,7 @@ Add optional `payment` field to the Session Record schema (AEX_SCHEMA.md §AEX_S
    - Session `active` → Payment MUST be `pending` or `held`
 2. Payment data is included in the signed session record. Both participants sign the payment terms as part of the session.
 3. Payment `amount` and `currency` MUST be immutable after session creation. They cannot change after the initial bilateral agreement without creating a new session. This prevents renegotiation and replay attacks.
-4. Payment does NOT influence DEX calculation. A $1000 session and a $0 session with the same outcome produce identical DEX updates (unless the interaction weight differs, which is independent of payment).
+4. Payment does NOT influence DEX calculation. A $1000 session and a $0 session with the same outcome produce identical DEX updates. There are no interaction weights (AEX_DEX).
 
 ### §2.3 AEX_WITNESS Bond Interface
 
