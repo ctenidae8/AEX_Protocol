@@ -1,4 +1,7 @@
 # AEX Protocol v1.0 - Implementation Guide
+
+> **Written for v1.0 and not yet updated.** Where this guide differs from AEX_DEX, AEX_ID or AEX_Session v1.1, those files are right. In every guide: the prior is α = β = 1 (confidence 2); each counterparty lineage adds at most 1 to confidence, however many sessions it has; there are no interaction weights; only the requester's grade counts, and it moves only the provider's DEX; a child inherits 1 + λ·(α − 1), with the prior counted once and the result never above the parent; fork types are bugfix 1.0, minor 0.8, major 0.5, override 0.1, and the type sets λ only: there are no probation windows, early exits or "cleared" state (AEX_DEX, Since-Fork Facts). In particular, this guide starts α and β at 2.0, applies `weight` and `lineage_factor` on every interaction, builds a child as parent × weight + 2, and has no `minor` fork type.
+
 ## Reference Implementations, Best Practices, and Integration Patterns
 
 **Last Updated:** February 4, 2026

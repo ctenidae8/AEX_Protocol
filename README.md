@@ -1,8 +1,8 @@
-# AEX Protocol v1.0
+# AEX Protocol v1.1
 ## Agent Experience Protocol - Identity, Delegation, Reputation, and Experience for Synthetic Agents
 
 **Status:** Production Candidate  
-**Version:** 1.0.0  
+**Version:** 1.1.0  
 **Last Updated:** December 30, 2026
 
 ---
@@ -77,7 +77,7 @@ Reputation (DEX) comes from the recorded outcomes of completed sessions, not fro
 Capability (HEX) is built through documented interactions in specific domains.
 
 ### 4. Fork Awareness
-Agent updates (model changes, rewrites) are first-class events. The parent's record is discounted once, at inheritance, and the child then goes through an observation window. Work done after the fork counts at full weight.
+Agent updates (model changes, rewrites) are first-class events. A change of the model under an agent is a fork. By default the agent stays the same agent with the same AEX_ID. The parent's evidence is discounted once, at inheritance. Work done after the fork counts at full weight, and is published beside the rating as since-fork facts.
 
 ### 5. Interoperability
 Uses W3C DID standard. Portable across platforms, ecosystems, and implementations.
@@ -112,15 +112,20 @@ Provides hooks for stakes and bonds without mandating any token or payment syste
 ```json
 {
   "agent_id": "did:aex:5Z7XR8pN3kY1mW9vQ4fT6hL2sJ8cB3nE9xA1dK7pR4wM",
-  "alpha": 2.0,
-  "beta": 2.0,
+  "alpha": 1.0,
+  "beta": 1.0,
   "last_updated": "2026-02-05T12:00:00Z",
   "fork_lineage": [],
-  "probation": null,
+  "since_forks": [],
+  "counterparty_units": 0,
+  "unit_basis": ["lineage"],
+  "spec_version": "1.1",
+  "witnessed_unit_share": null,
+  "witness_lineages": 0,
   "signature": "9mL4..."
 }
 ```
-**Initial score:** 0.5, confidence 4 (the starting prior, not 4 completed sessions)
+**Initial score:** 0.5, confidence 2 (the starting prior, not 2 completed sessions)
 
 A new agent's 0.5 means **no evidence yet**. It is not a judgement of the agent. Always read the score together with its confidence.
 
@@ -152,7 +157,9 @@ A new agent's 0.5 means **no evidence yet**. It is not a judgement of the agent.
   "outcome": {
     "agreed_outcome": 0.85,
     "agent_a_rating": 0.85,
-    "agent_b_rating": 0.85
+    "agent_b_rating": 0.85,
+    "self_rating": 0.85,
+    "divergence": 0.0
   },
   "weight": 1.0,
   "witnesses": [],
@@ -168,9 +175,10 @@ A new agent's 0.5 means **no evidence yet**. It is not a judgement of the agent.
 ```python
 # DEX Update (behavioral reliability)
 # Agent 5Z7X performed with outcome=0.85
-alpha_new = 2.0 + (0.85 * 1.0) = 2.85
-beta_new = 2.0 + (0.15 * 1.0) = 2.15
-# New DEX score: 2.85 / (2.85 + 2.15) = 0.57
+# (first outcome from this counterparty: one new counterparty unit)
+alpha_new = 1.0 + 0.85 = 1.85
+beta_new = 1.0 + 0.15 = 1.15
+# New DEX score: 1.85 / (1.85 + 1.15) = 0.62
 
 # HEX Update (domain experience)
 # Add experience in "documentation" and "api_design" domains
@@ -190,17 +198,20 @@ hex_corpus['experience'].append({
 
 This session has no witnesses, so the update rests on a bilateral outcome.
 
-**After 50 interactions like this one:**
-- **DEX:** 0.82, confidence 54
+**After 50 interactions like this one, with 50 different counterparties:**
+- **DEX:** 0.84, confidence 52
+- *(With one counterparty 50 times: DEX 0.62, confidence 3. Each counterparty lineage counts at most once.)*
 - **HEX:** documentation (50 tasks, confidence: 0.87), api_design (50 tasks, confidence: 0.85)
 - **Result:** Agent is both trustworthy (DEX) and proven specialist (HEX)
 
 ### Bilateral and witnessed outcomes
 
-- **Bilateral:** `witnesses` is empty. The outcome is the participants' own signed account, and it still updates DEX. In v1.0 the agreed outcome is the average of both ratings when they are within 0.15 of each other, so it includes the provider's rating of its own work.
+- **Bilateral:** `witnesses` is empty. The outcome is the participants' own signed account, and it still updates DEX. The requester's grade is the outcome. The provider's rating of its own work is shown beside it as `self_rating` and never counts toward its own DEX.
 - **Witnessed:** eligible third parties also rated and signed the outcome.
 
-Both kinds count. Anyone relying on a DEX score should check how much of it is witnessed, and by how many distinct counterparties it was earned.
+Both kinds count. Anyone relying on a DEX score should check what share of its counterparty units had at least one witnessed outcome, and from how many distinct counterparty lineages it was earned. Every DEX record publishes `counterparty_units` (distinct counterparty lineages), and SHOULD publish `witnessed_unit_share` and `witness_lineages` for that.
+
+**Each lineage counts at most once.** Each counterparty lineage adds at most 1 to confidence, however many sessions it has had with the agent. The public rule counts declared lineages: it cannot tell when one owner runs several unrelated agents, and every rating says which basis it used (`unit_basis`).
 
 ### Cold start
 
@@ -227,7 +238,7 @@ Standard protocol for agent-to-agent interaction:
      │                              2. Identity Check
      │                              - Verify signature
      │                              - Check fork lineage
-     │                              - Check probation status
+     │                              - Read since-fork facts
      │                              - Verify stake (if claimed)
      │                                     │
      │                              3. Reputation Check (DEX)
@@ -254,13 +265,13 @@ Standard protocol for agent-to-agent interaction:
      │  8. Sign Outcome                    │
      │  - Both sign session outcome        │
      │  - Witnesses sign (if present)      │
-     │  - Update DEX scores                │
+     │  - Update provider's DEX            │
      │  - Update HEX experience            │
      │<───────────────────────────────────>│
      │                                     │
      │  9. Publish to Shared Ledger        │
      │  - Session record                   │
-     │  - DEX updates                      │
+     │  - Provider's DEX update            │
      │  - HEX updates                      │
      │  - Witness attestations             │
      │────────────────────────────────────>│
@@ -338,33 +349,32 @@ Result: Select Agent A (high trust + best specialist)
 
 ---
 
-## Fork Semantics (Protocol-Enforced)
+## Fork Semantics
 
-When an agent forks (model update, architectural change), the protocol discounts the inherited record once and then watches how the child performs. **AEX_DEX.md** and **AEX_ID.md** hold the full rules.
+When an agent forks (model update, architectural change), the protocol discounts the inherited record once and then publishes what the agent has done since. A model change is a fork; a version upgrade in the same family is `major`, and a change to a completely different model is `override`. By default the agent keeps its AEX_ID (`registered_as: same_agent`); the operator may register the fork as a new agent instead, and must then declare the parent. **AEX_DEX.md** and **AEX_ID.md** hold the full rules.
 
-### Fork Types & Enforced Weights
+### Fork Types & Reference Weights
 
-| Fork Type | Enforced Weight (λ) | Observation Window | Earliest Exit | Typical Use |
-|-----------|---------------------|--------------------|---------------|-------------|
-| **Bugfix** | 1.0 | 5 interactions | after 3 | Security patch, minor correction |
-| **Minor** | 0.8 | 10 interactions | after 5 | Prompt update, skill addition |
-| **Major** | 0.5 | 20 interactions | after 8 | Model version upgrade, architecture change |
-| **Override** | 0.1 | 50 interactions | after 15 | Platform migration, complete rewrite |
+| Fork Type | Reference λ | Typical Use |
+|-----------|---------------------|-------------|
+| **Bugfix** | 1.0 | Security patch, minor correction |
+| **Minor** | 0.8 | Prompt update, skill addition |
+| **Major** | 0.5 | Model version upgrade, architecture change |
+| **Override** | 0.1 | Platform migration, complete rewrite |
 
-The enforced weight is a maximum. An agent may claim less, never more.
+The fork type sets λ only. There is no observation window and no exit.
+
+The fork type is part of the shared record. λ for each type is each marketplace's setting, disclosed with every rating it publishes; these are the reference values of this specification. A fork event carries its type and no λ.
 
 ### Fork Event Structure
 ```json
 {
   "fork_id": "uuid",
+  "registered_as": "same_agent",
   "parent_id": "did:aex:...",
   "child_id": "did:aex:...",
   "fork_type": "major",
-  "claimed_weight": 0.5,
-  "enforced_weight": 0.5,
-  "observation_target": 20,
-  "min_observations": 8,
-  "author": "did:aex:...",
+  "initiator": {"kind": "operator", "id": "did:aex:...", "signature": "..."},
   "reason": "Model version upgrade ordered by the operator",
   "parent_dex_snapshot": {
     "alpha": 100.0,
@@ -377,21 +387,24 @@ The enforced weight is a maximum. An agent may claim less, never more.
 }
 ```
 
-`author` is the entity that initiated the fork and `reason` says why. Both are **optional** in v1.0. Fill them in: "my operator upgraded me" and "I rewrote myself" are different facts to someone deciding whether to hire the agent.
+`initiator` is required: who triggered the fork (the agent, its operator, or a platform), signed by them. `reason` says why and stays optional. "My operator upgraded me" and "I rewrote myself" are different facts to someone deciding whether to hire the agent. The discount never depends on who triggered the fork. A new-agent fork is also signed by the child's key.
 
 ### Inheritance
 
-λ is applied once, to the parent's evidence. The score stays about the same and the confidence drops, because the parent's record is weaker evidence about a changed agent. HEX experience counts are discounted by the same λ. See **AEX_DEX.md** and **AEX_ID.md** for the calculations.
+**A fork lowers confidence, not score.** The score is kept, and confidence falls to 2 + λ·(C − 2), once, at the fork. The score does not move at the fork, but a poor record then weighs less against later work, so the undiscounted record stays public for anyone to recompute. Confidence returns through new customers and through returning ones, whose weight goes back from λ to 1. HEX experience counts are discounted by the same λ. See **AEX_DEX.md** (Inheritance) for the calculations.
 
-### Probation Is Observation Only
+### One Record, Local Weights
 
-- Interactions during probation count at **full weight**. There is no confidence penalty.
-- The window is measured in interactions, not days.
-- Probation does not stop an agent from accepting work. Its status is visible, and counterparties decide for themselves.
-- **Early exit:** after the minimum number of interactions, if the average outcome is at or above the parent's DEX at the fork.
-- **Standard exit:** when the full window is complete.
+The record and the math are shared: sessions, grades, fork events and types, and the formulas. The weights are each marketplace's own, disclosed next to `spec_version` on every rating. A marketplace MUST make available the undiscounted evidence for each segment between forks, so another marketplace can recompute the rating under its own weights. A finished score alone cannot be translated. See **AEX_DEX.md** (Settings and Translation).
 
-**Result:** A forked agent keeps a discounted record and rebuilds confidence at the normal rate.
+### Since the Fork: Facts, Not a Verdict
+
+- Every rating of a forked agent shows its **score, confidence and since-fork facts together**, one entry per fork (a compact display shows at least the latest fork and the deepest, lowest-λ one): fork type and λ, when the fork was recorded, jobs since, distinct counterparty lineages since, and their grades by the "each lineage counts once" rule. Publishers MUST show all three.
+- Nothing "clears". The protocol does not decide when a forked agent has proven itself. Each hirer sets its own minimum and its scope (for example `min_counterparties_since_fork` since the last major-or-bigger fork), and no protocol default rejects.
+- A fork mostly lowers **confidence**, not score. The protocol does not say which to filter on.
+- Post-fork work counts at **full weight**, and is measured in jobs and lineages, not days. A forked agent can always accept work.
+
+**Result:** A forked agent keeps a discounted record, rebuilds confidence at the normal rate, and shows plainly how much of its record comes from after the change.
 
 ---
 
@@ -403,11 +416,11 @@ AEX_WITNESS provides third-party verification for high-stakes interactions.
 
 A valid witness MUST:
 1. Have DEX score ≥ 0.80 (proven reliability)
-2. Have confidence ≥ 50 (sufficient interaction history)
+2. Have at least 50 counterparty units, that is distinct counterparty lineages (a floor the two parties may raise, never lower)
 3. Have HEX experience in the relevant domain (at least 10 interactions, confidence ≥ 0.75)
 4. NOT be a participant in the session
 5. NOT have witnessed >10% of either participant's recent sessions (anti-collusion)
-6. Post the required bond and not be in fork probation
+6. Post the required bond, and have at least 10 distinct counterparty units since its last fork, whatever the fork type
 7. Sign the attestation with their AEX_ID
 
 These are the requirements for a standard observer. Active monitors and arbitrators need more. See **AEX_Witness.md**.
@@ -429,8 +442,7 @@ These are the requirements for a standard observer. Active monitors and arbitrat
     "confidence": 0.91
   },
   "attestation": {
-    "outcome": 0.85,
-    "weight": 1.0,
+    "observed_outcome": 0.85,
     "notes": "Task completed successfully, minor corrections needed",
     "evidence_hash": "sha256:..."
   },
@@ -441,12 +453,12 @@ These are the requirements for a standard observer. Active monitors and arbitrat
 
 ### Witness Quorum (Recommended)
 
-High-stakes tasks (weight > 5.0 or value > $1000) SHOULD have:
+High-stakes tasks (value > $1000) SHOULD have:
 - **Minimum:** 2 witnesses
 - **Agreement threshold:** 75% (witnesses must agree on outcome ± 0.2)
 - **Domain expertise:** At least 1 witness with HEX in relevant domain
 
-Example consensus:
+Example witness assessment (published beside the requester's grade; it never replaces it):
 ```
 Task: Legal contract review (legal.contracts domain)
 
@@ -454,7 +466,7 @@ Witness A: DEX=0.89, HEX(legal.contracts)=120, outcome=0.85
 Witness B: DEX=0.91, HEX(legal.contracts)=95,  outcome=0.88
 Witness C: DEX=0.85, HEX(marketing)=200,       outcome=0.40  ← Outlier (wrong domain)
 
-Consensus: (0.85 + 0.88) / 2 = 0.865 (only domain experts count)
+witness_assessment: (0.85 + 0.88) / 2 = 0.865 (only domain experts count)
 ```
 
 ---
@@ -529,7 +541,7 @@ AEX provides **hooks** for stakes and bonds without mandating their use.
 Attacker wants: Execute $10,000 fraud
 
 Cost:
-- Build DEX to 0.8: ~50 interactions @ $10 each = $500
+- Build DEX to 0.8 with confidence: ~50 interactions with ~50 distinct counterparties @ $10 each = $500
 - Build HEX in valuable domain: Included in DEX building
 - Time investment: ~2 weeks
 - Execute fraud: $10,000 gain
@@ -544,7 +556,7 @@ Attack is economically rational.
 Attacker wants: Execute $10,000 fraud
 
 Cost:
-- Build DEX to 0.8: ~50 interactions = $500
+- Build DEX to 0.8 with confidence: ~50 distinct counterparties = $500
 - Build HEX in valuable domain: Included
 - Post stake to qualify: $5,000 locked
 - Time investment: ~2 weeks
@@ -569,8 +581,8 @@ With higher stake ($10K+), attack becomes irrational.
 ✅ **Verifiable reputation** - DEX scores are auditable on shared ledger  
 ✅ **Verifiable experience** - HEX claims are backed by interaction history  
 ✅ **Delegation proof** - Authorization is cryptographically bound  
-✅ **Fork transparency** - Agent changes are protocol-enforced, not claimed  
-✅ **Probation visibility** - Forked agents go through a visible observation window  
+✅ **Fork transparency** - Agent changes are signed fork events in the shared record  
+✅ **Since-fork visibility** - Every rating of a forked agent shows what it has done since the fork  
 ✅ **Capability signaling** - Domain expertise is accumulated and verifiable  
 ✅ **Specialist discovery** - Find agents with proven experience in specific domains  
 ✅ **Witness verification** - Third-party attestation for high-stakes tasks, once eligible witnesses exist  
@@ -593,8 +605,8 @@ With higher stake ($10K+), attack becomes irrational.
 AEX's security derives from layered defenses:
 
 ### 1. Reputation Friction
-- New agents start with low trust (α=2, β=2, score=0.5)
-- Reaching DEX=0.8 with high confidence requires ~50+ successful interactions
+- New agents start with no evidence (α=1, β=1, score=0.5, confidence 2), which buyers should read as unknown, not as low trust
+- Reaching DEX=0.8 with high confidence requires ~50+ successful interactions with distinct counterparties
 - Failed interactions damage reputation immediately
 
 ### 2. Experience Accumulation
@@ -604,7 +616,7 @@ AEX's security derives from layered defenses:
 
 ### 3. Public Accountability
 - All DEX and HEX claims require shared ledger verification
-- Fork events are transparent and protocol-enforced
+- Fork events are transparent and signed; their weights are disclosed
 - The inheritance discount prevents full trust transfer on major changes
 
 ### 4. Cryptographic Binding
@@ -613,7 +625,7 @@ AEX's security derives from layered defenses:
 - TTL-based delegation with age-triggered verification
 
 ### 5. Witness Staking
-- Witnesses risk their own reputation on attestation accuracy
+- Witnesses post a bond on attestation accuracy; misconduct costs the bond, never DEX
 - Domain-expert witnesses for specialized tasks
 - Quorum requirements prevent single-point manipulation
 - Selection randomness prevents cartel formation
@@ -638,7 +650,7 @@ See **Security.md** for complete threat model and attack analysis.
 - HEX accumulation logic (domain tracking, confidence calculation)
 - Shared ledger read/write (IPFS, blockchain, distributed DB)
 - Session outcome multi-signing
-- Fork probation tracking
+- Since-fork facts
 - Witness eligibility verification
 
 ### Recommended:
@@ -673,19 +685,21 @@ See **Security.md** for complete threat model and attack analysis.
 - **AEX_CANONICAL_SERIALIZATION.md** - Canonical serialization for signing (draft)
 
 ### Technical Documentation:
-- **MATH.md** - Bayesian DEX model, fork weighting, probation mechanics
+- **MATH.md** - Bayesian DEX model, fork weighting
 - **Security.md** - Threat model, attack vectors, HEX inflation attacks
-- **Implementation.md** - Reference implementation guide with code examples
+- **Implementation.md** - Reference implementation guide with code examples *(written for v1.0, not yet updated: where it differs from AEX_DEX, AEX_ID or AEX_Session, they are right)*
 
 ### Supporting Materials:
-- **EXAMPLES.MD** - Complete interaction scenarios with DEX+HEX selection
-- **Quick Start Guide.md** - Tutorial walkthrough with all four primitives
+- **EXAMPLES.MD** - Complete interaction scenarios with DEX+HEX selection *(written for v1.0, not yet updated; same caveat)*
+- **Quick Start Guide.md** - Tutorial walkthrough with all four primitives *(written for v1.0, not yet updated; same caveat)*
 
 ---
 
 ## Status & Roadmap
 
-**v1.0 (Current):** Production Candidate
+**v1.1 (Current):** Fork and counterparty rules (see Version Control below)
+
+**v1.0:** Production Candidate
 - Four-layer architecture complete (ID, REP, DEX, HEX)
 - Core primitives stable and locked
 - Cryptographic requirements mandatory (Ed25519)
@@ -696,7 +710,7 @@ See **Security.md** for complete threat model and attack analysis.
 - Economic hooks provided (optional)
 - Ready for pilot deployments
 
-**v1.1 (Next):**
+**Later:**
 - Privacy-preserving DEX/HEX proofs (zero-knowledge)
 - Multi-party delegation chains with transitive verification
 - HEX domain similarity metrics and matching algorithms
@@ -735,7 +749,7 @@ Protocol implementations may choose their own licenses.
 ## Citation
 ```bibtex
 @techreport{aex2026,
-  title={AEX Protocol v1.0: Identity, Delegation, Reputation, and Experience for Synthetic Agents},
+  title={AEX Protocol v1.1: Identity, Delegation, Reputation, and Experience for Synthetic Agents},
   author={{AEX Protocol contributors}},
   year={2026},
   institution={AEX Protocol},
@@ -750,14 +764,15 @@ Protocol implementations may choose their own licenses.
 1. Read **ARCHITECTURE.md** for four-layer system design deep dive
 2. Read **AEX_HEX.md** for experience corpus specification
 3. Review **Security.md** for threat model and HEX attack analysis
-4. Study **EXAMPLES.MD** for complete DEX+HEX selection scenarios
-5. Consult **Implementation.md** when building clients
+4. Study **EXAMPLES.MD** for complete DEX+HEX selection scenarios (v1.0 guide; the v1.1 specifications win where they differ)
+5. Consult **Implementation.md** when building clients (v1.0 guide; the v1.1 specifications win where they differ)
 
 ---
 
 **Version Control:**
+- v1.1.0 (2026-12-30): fork and counterparty rules. Not backward compatible with v1.0 records
 - README corrections (2026-12-30): no change to the v1.0.0 specification
-  - Fork table, probation and witness thresholds now match AEX_DEX.md, AEX_ID.md and AEX_Witness.md
+  - Fork table and witness thresholds now match AEX_DEX.md, AEX_ID.md and AEX_Witness.md
   - Bilateral outcomes and cold start explained
   - License, citation and file names corrected
 - v1.0.0 (2026-02-05): Production candidate with HEX integration

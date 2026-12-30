@@ -1,4 +1,4 @@
-# AEX Protocol v1.0 - Security Analysis
+# AEX Protocol v1.1 - Security Analysis
 ## Threat Models, Attack Vectors, and Mitigations
 
 **Last Updated:** February 4, 2026
@@ -191,11 +191,14 @@ def calculate_sybil_attack_cost(n_sybils, target_dex, avg_task_cost):
     
     Assumptions:
     - Sybils interact with each other to build DEX
-    - Need n_eff >= 50 to be considered for witness selection
+    - Each other Sybil can add at most 1 to a Sybil's confidence
+      (AEX_DEX, Counterparty Units), so a ring of n_sybils identities gives
+      each member at most n_sybils - 1 units
+    - Need >= 50 distinct counterparty units (n_eff >= 52) to be eligible as an observer witness
     - Average outcome = 0.8 (to reach target_dex)
     """
-    # Step 1: Build reputation
-    interactions_per_sybil = 50  # To reach n_eff = 50
+    # Step 1: Build reputation. Each member needs a session with every other member.
+    interactions_per_sybil = n_sybils - 1
     
     # Cost of interactions (if they need to appear real)
     # Assuming each interaction involves some work/compute
@@ -225,17 +228,22 @@ def calculate_sybil_attack_cost(n_sybils, target_dex, avg_task_cost):
         'cost_per_sybil': total_cost / n_sybils
     }
 
-# Example:
-# 10 Sybils, target_dex=0.80, avg_task=$50
-# reputation_cost = 10 * 50 * $5 = $2,500
-# time_cost = 10 * 50 * $20 = $10,000
-# total_cost = $12,500
+# Example: reach the witness floor of 50 units for every member, avg_task=$50
+# A ring of 10 Sybils reaches only n_eff = 11 each, however many sessions it runs.
+# It takes 51 Sybils: 51 * 50 = 2,550 interactions
+# reputation_cost = 2,550 * $5 = $12,750
+# time_cost = 2,550 * $20 = $51,000
+# maintenance = 51 * $10 = $510
+# total_cost = $64,260
+# The cost grows with the square of the ring size. It does not include the
+# cost of creating identities, which is near zero (see Counterparty Units:
+# What the Bound Does Not See).
 ```
 
 **Existing Mitigations:**
 
-1. **Reputation poverty** - New identities start with DEX=0.5, n_eff=4 (untrusted)
-2. **Confidence requirements** - Many systems require n_eff ≥ 50 or ≥ 100
+1. **Reputation poverty** - New identities start with DEX=0.5, n_eff=2 (untrusted)
+2. **Confidence requirements** - Many systems require n_eff ≥ 50 or ≥ 100; under INV-DIVERSITY-1 that means distinct counterparty units, not sessions
 3. **Interaction pattern analysis** - Detect collusive rings
 4. **Fork lineage tracking** - Sybils have no legitimate lineage
 ```python
@@ -294,9 +302,9 @@ def detect_sybil_ring(agent_ids, shared_ledger):
 **Attack Steps:**
 1. Agent A has DEX=0.30 (bad reputation)
 2. Fork to A' as "major rewrite" (λ=0.5)
-3. Inherited DEX = 0.30×0.5 + neutral = still low
+3. Inherited DEX stays 0.30: a fork keeps the score and lowers only confidence
 4. Fork again to A'' (λ=0.5)
-5. Repeat until reputation sufficiently "washed"
+5. Repeat, hoping the record drifts toward neutral
 
 **Attack Effectiveness:**
 ```python
@@ -308,7 +316,7 @@ def simulate_fork_washing(initial_dex, n_forks, fork_type='major'):
     initial_alpha = 30  # Assume DEX=0.30 from alpha=30, beta=70
     initial_beta = 70
     
-    fork_weights = {'major': 0.5, 'override': 0.1, 'bugfix': 1.0}
+    fork_weights = {'bugfix': 1.0, 'minor': 0.8, 'major': 0.5, 'override': 0.1}
     weight = fork_weights[fork_type]
     
     alpha = initial_alpha
@@ -317,9 +325,10 @@ def simulate_fork_washing(initial_dex, n_forks, fork_type='major'):
     history = []
     
     for i in range(n_forks):
-        # Fork
-        alpha = alpha * weight + 2
-        beta = beta * weight + 2
+        # Fork: the score is kept, confidence falls (AEX_DEX, Inheritance)
+        score = alpha / (alpha + beta)
+        n = 2 + weight * (alpha + beta - 2)
+        alpha, beta = score * n, (1 - score) * n
         
         dex = alpha / (alpha + beta)
         n_eff = alpha + beta
@@ -328,19 +337,20 @@ def simulate_fork_washing(initial_dex, n_forks, fork_type='major'):
     
     return history
 
-# Results:
+# Results (major):
 # Start: DEX=0.30, n_eff=100
-# Fork 1: DEX=0.37, n_eff=54
-# Fork 2: DEX=0.44, n_eff=31
-# Fork 3: DEX=0.48, n_eff=19
-# Fork 4: DEX=0.50, n_eff=14 (approaching neutral, but very low confidence)
+# Fork 1: DEX=0.30, n_eff=51
+# Fork 2: DEX=0.30, n_eff=26.5
+# Fork 3: DEX=0.30, n_eff=14.25
+# Fork 4: DEX=0.30, n_eff=8.1 (the score does not move; confidence falls,
+#         so later work moves it faster)
 ```
 
 **Existing Mitigations:**
 
 1. **Fork history is public** - Pattern of repeated forking is visible
-2. **Confidence penalty** - Each fork reduces n_eff significantly
-3. **Probation after fork** - Fresh forks have dampened update weights
+2. **Confidence penalty** - Each fork reduces n_eff significantly, and never below a new agent's
+3. **No score gain at the fork** - A fork keeps the score exactly. The poor record then weighs less against later work, which is why the fork, the since-fork facts and the undiscounted segment evidence stay public: any hirer can recompute with no discount. A fork that did not happen, or a heavier type than happened, is recomputed truthfully when found (AEX_ID)
 4. **Fork pattern detection** (see Sybil detection above)
 
 **Recommended Additional Mitigations:**
@@ -352,7 +362,6 @@ def enforce_fork_limits(agent_id, shared_ledger):
     Rules:
     - Maximum 3 forks per 90 days
     - Maximum 1 major rewrite per 180 days
-    - No forks during probation
     """
     identity = shared_ledger.get(f"identities/{agent_id}/aex_id.json")
     fork_history = identity['lineage']['fork_history']
@@ -369,7 +378,7 @@ def enforce_fork_limits(agent_id, shared_ledger):
     # Check major rewrites
     recent_major = [
         f for f in fork_history
-        if f['fork_type'] == 'major_rewrite' and
+        if f['fork_type'] == 'major' and
            (datetime.utcnow() - datetime.fromisoformat(f['timestamp'].replace('Z', '+00:00'))).days < 180
     ]
     
@@ -379,7 +388,21 @@ def enforce_fork_limits(agent_id, shared_ledger):
     return True
 ```
 
-**Residual Risk:** Low (washing is ineffective due to confidence loss)
+**Residual Risk:** Low (the score cannot be washed by forking; see the residuals below for what remains)
+
+### Fork Type Is Self-Declared
+
+The fork type and the parent are self-declared. An under-declared type, or a wrong parent (for example an older, better identity named instead of the one actually changed), is a false statement of fact. When it is found false, the rule for undeclared forks applies (AEX_ID, Undeclared Forks Found Later): the true type and parent are recorded, each marketplace recomputes with its own λ for the true type as if declared truthfully, and the agent's record is marked. Before it is found, the declared type changes only how much confidence carries over, never the score. Since a type no longer sets any window, a lighter type gains nothing in the since-fork facts or in witness eligibility. It keeps more confidence on a good record until it is found; the recompute then takes that back. A heavier type than happened, or a fork that did not happen, lets a poor record weigh less against later work. v1.1 can seldom prove that nothing changed: the model-identity fields are for v1.2, and an operator's signature alone counts for nothing. So the working guard is the public, undiscounted recompute: the fork event and the segment evidence let any hirer or marketplace read the record with no discount.
+
+An agent can also leave the inheritance path entirely: a fresh registration, or a new-agent fork that declines its inheritance, starts at the plain prior. The protections there are disclosure (a declined inheritance shows the parent's score at the fork; a declared parent is always shown) and discovery of undeclared parents.
+
+### Counterparty Units: What the Bound Does Not See
+
+Under `unit_basis = ["lineage"]`, an operator who registers k unrelated identities can give an agent up to k units of confidence. INV-DIVERSITY-1 raises the cost of manufacturing confidence from linear in sessions to quadratic in ring size (Attack 2). It does not make identities costly. Identity cost comes from outside the measure: stake, admission, or a marketplace's own evidence of common control, which it declares in `unit_basis`.
+
+### Witnesses Are Paid
+
+Witnesses earn fees (AEX_WITNESS, fee schedule) paid by the session initiator, and gain sortition weight from a `witnessing` HEX count. A ring of lineages that witness for one another recycles its fees and raises that count. In v1.1 the `witnessing` and `arbitration` HEX counts are counts of attestations, not of distinct counterparty units, so INV-DIVERSITY-1 does not bound them. The witness floor of distinct counterparty units (AEX_WITNESS, witness requirements) keeps a small ring out of strangers' witness pools. It does not stop a large ring.
 
 ---
 
@@ -393,7 +416,7 @@ def enforce_fork_limits(agent_id, shared_ledger):
 1. Agent A and B collude
 2. Perform low-quality work
 3. Rate each other highly (outcome=1.0)
-4. Both artificially inflate DEX
+4. Each, as provider, gains at most one unit from the other
 
 **Attack Cost:**
 ```python
@@ -417,10 +440,10 @@ def collusion_attack_cost(n_interactions, avg_task_cost):
     
     return total_cost
 
-# To reach n_eff=100 with collusion:
-# Cost = 100 * ($50 * 0.5) = $2,500
-# But: First external interaction exposes low quality
-# Result: Immediate DEX drop, pattern flagged
+# Under INV-DIVERSITY-1, two colluders give each other one unit each:
+# after any number of sessions, each reaches at most DEX = 2/3, n_eff = 3.
+# Pairwise collusion cannot build confidence. Inflating it needs a ring
+# of many identities (Attack 2).
 ```
 
 **Existing Mitigations:**
@@ -469,9 +492,9 @@ def detect_rating_collusion(agent_id, shared_ledger):
 
 **Recommended Additional Mitigations:**
 
-1. **Minimum partner diversity** (must interact with N unique partners)
+1. **Partner diversity is built into the measure** (AEX_DEX, INV-DIVERSITY-1: each lineage counts at most once)
 2. **External validation requirement** (witnesses for high-DEX claims)
-3. **Reputation decay** if only interacting with same partners
+3. **Repeat partners add no confidence** (built into the measure)
 4. **Reciprocity detection** (flag mutual high ratings)
 
 **Residual Risk:** Medium (detectable but requires active monitoring)
@@ -495,7 +518,7 @@ def detect_rating_collusion(agent_id, shared_ledger):
 
 **Existing Mitigations:**
 
-1. **Task-weighted DEX** - High-value tasks contribute more
+1. **No task weighting** - Each counterparty unit adds at most 1 to confidence whatever the task value; value-sensitive selection is the marketplace's job
 2. **Domain-specific DEX** - Complexity tracked per domain
 3. **Recency considerations** - Prefer agents with recent diverse experience
 ```python
@@ -535,7 +558,7 @@ def calculate_reputation_staleness(agent_id, shared_ledger):
 
 **Recommended Additional Mitigations:**
 
-1. **Temporal decay** - DEX confidence decreases over time without activity
+1. **Recency shown beside DEX** - Publish the last-activity date; confidence never decays
 2. **Complexity requirements** - High-DEX requires demonstration on complex tasks
 3. **Challenge tasks** - Periodic verification of capabilities
 
@@ -548,7 +571,7 @@ def calculate_reputation_staleness(agent_id, shared_ledger):
 **Scenario:** Agent builds reputation, then defects on high-value task.
 
 **Attack Steps:**
-1. Perform 100 small tasks perfectly (DEX → 0.95)
+1. Perform 100 small tasks perfectly for 100 distinct requesters (DEX ≈ 0.99, confidence 102)
 2. Accept high-value task ($10,000)
 3. Provide terrible work (outcome=0.1)
 4. Benefit exceeds reputation loss
@@ -562,7 +585,8 @@ def strategic_defection_payoff(honest_tasks, defection_value, defection_payment)
     Scenario:
     - Build reputation honestly
     - Defect on one high-value task
-    - Reputation destroyed but payment received
+    - Payment received; DEX moves by one unit's grade (AEX_DEX rule 1), so
+      escrow and bonds, not DEX, must make this unprofitable
     """
     # Cost to build reputation
     avg_task_value = 50
@@ -580,7 +604,9 @@ def strategic_defection_payoff(honest_tasks, defection_value, defection_payment)
     
     profit = total_revenue - total_cost
     
-    # But: Reputation destroyed, no future earnings
+    # One defection is one unit's grade: DEX ≈ 0.99 → ≈ 0.98 (see the residual
+    # below). The opportunity cost assumes buyers also weigh the visible
+    # defection, escrow and bonds; DEX alone does not supply it.
     # Opportunity cost: Future legitimate earnings
     future_tasks = 100  # Could do 100 more tasks with good DEX
     future_revenue = future_tasks * avg_task_value
@@ -604,6 +630,8 @@ def strategic_defection_payoff(honest_tasks, defection_value, defection_payment)
 # Conclusion: Defection can be profitable if:
 # defection_payment > 2x * cost_to_build_reputation
 ```
+
+**Residual, stated plainly (v1.1):** DEX measures how many customers were satisfied, not how much was at stake. With no interaction weights, one defection on a large task moves DEX by one unit's grade (after 100 perfect units, from about 0.990 to 0.982 at outcome 0.1, or 0.981 at outcome 0). A one-off defection on a large task is deterred by escrow, bonds, witnesses and money outcomes, not by DEX.
 
 **Existing Mitigations:**
 
@@ -644,6 +672,8 @@ def require_bond_for_high_value(task_value, agent_dex, shared_ledger):
 ```
 
 **Residual Risk:** Medium (mitigations reduce profitability, don't eliminate it)
+
+**Residual: a silent provider (v1.0's, kept in v1.1).** A provider that neither signs nor contests can still keep a grade from being published, as in v1.0. A provider that contests cannot: once a provider-opened dispute's hold ends, the session is published on the requester's signature (AEX_Session, Mutual Consent). So a dishonest provider facing a bad grade does better to stay silent than to dispute. v1.2 will address silence, once a ledger can prove that its index for a session is complete; proving that nothing was signed needs that.
 
 ---
 
@@ -1396,24 +1426,9 @@ child_hex = {
 
 **Existing Mitigations:**
 
-**1. Probation on forks:**
-```python
-# All forks enter probation period
-def apply_fork_probation(child_agent, fork_type):
-    probation = {
-        'active': True,
-        'fork_type': fork_type,
-        'expires_at': now() + probation_duration(fork_type),
-        'confidence_multiplier': fork_weight(fork_type)
-    }
-    
-    # Child's effective DEX/HEX is reduced during probation
-    # New experience required to prove legitimacy
-    
-    return probation
+**1. Since-fork facts, and a witness floor since the fork:**
 
-# Attackers can't immediately exploit inherited HEX
-```
+Every rating of a forked agent shows, beside its score and confidence, what it has done since the fork: jobs, distinct counterparty lineages, and their grades by the INV-DIVERSITY-1 rule (AEX_DEX, Since-Fork Facts). Nothing "clears", so there is no window to game, and repeat work with one friendly buyer shows as one lineage. Each hirer sets its own minimum. A witness needs 10 distinct counterparty units since its last fork, whatever the declared type, so declaring a lighter type does not keep an agent in witness pools.
 
 **2. Fork lineage transparency:**
 ```python
@@ -1489,23 +1504,9 @@ def check_fork_limit(parent_id):
     return True, "Within fork limits"
 ```
 
-2. **Parent accountability:**
-```python
-# Parent's DEX affected by child's behavior
-def update_parent_dex_for_child_behavior(parent_id, child_id, child_outcome):
-    """
-    If child misbehaves, parent takes partial reputation hit
-    """
-    if child_outcome < 0.3:  # Very poor performance
-        # Parent takes 10% of reputation hit
-        parent_dex_penalty = (1.0 - child_outcome) * 0.1
-        
-        apply_dex_penalty(parent_id, parent_dex_penalty)
-        
-        # Incentivizes parents to monitor/revoke bad forks
-```
+2. **Parent accountability:** child and parent are publicly linked; any sanction on the parent is marketplace governance, never a write to the parent's DEX.
 
-**Residual Risk:** Low (probation period and fork transparency make this attack expensive)
+**Residual Risk:** Low (λ at inheritance, since-fork facts published beside every rating, and fork transparency make this attack expensive)
 
 ---
 
@@ -1518,8 +1519,8 @@ def update_parent_dex_for_child_behavior(parent_id, child_id, child_outcome):
 **Attack Steps:**
 1. Colluding party P pays witnesses W1, W2, W3
 2. Witnesses all rate in P's favor (e.g., 1.0 when quality is 0.5)
-3. Consensus = 1.0 (all witnesses agree)
-4. DEX of P's agent artificially inflated
+3. The published witness assessment = 1.0
+4. Readers relying on it are misled; the counted grade (the requester's) is unchanged
 
 **Attack Cost:**
 ```python
@@ -1558,12 +1559,12 @@ def witness_collusion_cost(n_witnesses, session_value, witness_selection='sortit
 # bribe_per_witness = $30 + $6 + $10 + $20 = $66
 # total_bribe = $66 * 3 = $198
 
-# For attacker, this is profitable only if benefit > $198
+# For attacker, this is profitable only if a misleading published assessment is worth > $198
 ```
 
 **Existing Mitigations:**
 
-1. **Median consensus** - Resistant to ⌊n/2⌋ corrupted witnesses
+1. **Median consensus** - The published witness assessment resists ⌊n/2⌋ corrupted witnesses; it never sets the counted grade
 2. **Sortition selection** - Cannot target specific witnesses
 3. **Outlier detection** - Extreme ratings flagged and slashed
 4. **Conflict of interest checks** - Frequent interactors excluded
@@ -1783,7 +1784,7 @@ def detect_rating_coercion(agent_id, shared_ledger):
 2. Create fake session with high outcome ratings
 3. Both agents sign (attacker controls both keys)
 4. Publish to ledger
-5. Both agents gain DEX
+5. The provider gains at most one unit per fabricated partner lineage; the requester's DEX does not move
 
 **Why This Works (Or Doesn't):**
 ```python
@@ -1891,7 +1892,7 @@ def reputation_market_economics():
 1. **Behavioral fingerprinting** - Detect when different agent uses identity
 2. **Multi-factor authentication** - Harder to transfer control
 3. **Witness verification** - Independent assessment reduces value of fake identity
-4. **Reputation non-transferability** - Fork doesn't preserve DEX fully
+4. **Reputation non-transferability** - A fork carries DEX only by the parent's signature and λ; renting an identity is not a fork
 
 **Recommended Additional Mitigations:**
 
@@ -1925,7 +1926,7 @@ For cartel to be stable:
 
 **Existing Mitigations:**
 
-1. **Competitive witness market** - Low barrier to entry (anyone with DEX can witness)
+1. **Competitive witness market** - Any agent with ≥ 50 distinct counterparty units can witness (floors 50/100/200; the parties may raise them, never lower)
 2. **Fee transparency** - Rates are public, easy to compare
 3. **Selection mechanisms** - Sortition prevents targeting of high-fee witnesses
 
@@ -2186,7 +2187,7 @@ Layer 2: Economic (Prevents rational attacks)
 └─ Sybil attacks unprofitable
 
 Layer 3: Protocol (Enforces constraints)
-├─ Fork weights are protocol-enforced
+├─ Fork types are signed, shared facts; weights are disclosed
 ├─ TTL prevents long-lived stolen tokens
 ├─ Scope narrowing required in delegation chains
 ├─ Median consensus resistant to outliers
@@ -2203,7 +2204,7 @@ Layer 4: Social (Detects anomalies)
 
 Layer 5: Operational (Limits damage)
 ├─ Rate limiting
-├─ Graduated access (probation)
+├─ Graduated access (marketplace policy)
 ├─ Witness requirements for high-value
 ├─ Emergency revocation
 └─ Domain breadth plausibility checks
@@ -2215,7 +2216,7 @@ Layer 5: Operational (Limits damage)
 1. ✅ Signatures cannot be forged (cryptographic)
 2. ✅ Tokens cannot be modified without detection (cryptographic)
 3. ✅ DEX converges to true reliability (mathematical)
-4. ✅ Median consensus resists ⌊n/2⌋ corrupted witnesses (mathematical)
+4. ✅ Median consensus resists ⌊n/2⌋ corrupted witnesses (mathematical); it protects the published witness assessment, which never sets the counted grade
 5. ✅ HEX can be verified against ledger history (cryptographic + ledger)
 
 **Encouraged by incentives:**
@@ -2245,8 +2246,8 @@ Layer 5: Operational (Limits damage)
 
 **Reputation Layer:**
 - [ ] Beta parameters validated (α, β > 0)
-- [ ] Fork weights enforced (cannot be overridden)
-- [ ] Probation mechanics implemented
+- [ ] Fork weights (λ by type) disclosed with every rating, and segment evidence available for recompute
+- [ ] Since-fork facts published with every rating of a forked agent
 - [ ] Confidence intervals calculated correctly
 - [ ] Rating divergence detection active
 
@@ -2279,8 +2280,8 @@ Layer 5: Operational (Limits damage)
 **Session Layer:**
 - [ ] Both signatures required before publication
 - [ ] Timing plausibility checks
-- [ ] Divergence threshold enforced (0.15 default)
-- [ ] Dispute flagging automatic
+- [ ] Divergence disclosed and flagged above 0.15 (never gates)
+- [ ] Disputes opened only by explicit contest; the hold ends on withdrawal, a money outcome or 14 days
 
 **Operational:**
 - [ ] Rate limiting on all endpoints

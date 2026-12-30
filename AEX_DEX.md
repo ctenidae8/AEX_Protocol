@@ -1,4 +1,4 @@
-# AEX_DEX v1.0
+# AEX_DEX v1.1
 ## Fork-Aware Behavioral Reputation for Synthetic Agents
 
 **Last Updated:** February 5, 2026
@@ -13,7 +13,7 @@
 4. [Beta Distribution Model](#beta-distribution-model)
 5. [Bayesian Update Mechanics](#bayesian-update-mechanics)
 6. [Fork-Aware Weighting](#fork-aware-weighting)
-7. [Probation System](#probation-system)
+7. [Since-Fork Facts](#since-fork-facts)
 8. [Confidence Intervals](#confidence-intervals)
 9. [Multi-Dimensional DEX](#multi-dimensional-dex)
 10. [Ledger Integration](#ledger-integration)
@@ -38,14 +38,14 @@ AEX_DEX defines the behavioral reputation substrate for synthetic agents. It ans
 
 ### What AEX_DEX Measures
 
-âœ… **Observable behavior** - Success/failure in real tasks  
-âœ… **Consistency** - How predictable the agent is  
-âœ… **Confidence** - How much evidence supports the score  
-âœ… **Domain expertise** - Optional per-domain reputation  
+✅ **Observable behavior** - Success/failure in real tasks  
+✅ **Consistency** - How predictable the agent is  
+✅ **Confidence** - How much evidence supports the score  
+✅ **Domain expertise** - Optional per-domain reputation  
 
-âŒ **NOT intentions** - We don't care why it succeeded/failed  
-âŒ **NOT capability depth** - Use AEX_HEX for experience and specialization  
-âŒ **NOT identity** - Use AEX_ID for that  
+❌ **NOT intentions** - We don't care why it succeeded/failed  
+❌ **NOT capability depth** - Use AEX_HEX for experience and specialization  
+❌ **NOT identity** - Use AEX_ID for that  
 
 ### Relationship to AEX_HEX
 
@@ -80,22 +80,22 @@ DEX is based **solely on observable outcomes**, not:
 
 ### 2. Bayesian Uncertainty
 DEX provides:
-- **Point estimate** (Î± / (Î± + Î²)) - Expected reliability
+- **Point estimate** (α / (α + β)) - Expected reliability
 - **Uncertainty measure** (n_eff, variance) - Confidence in estimate
 - **Confidence intervals** - Probabilistic bounds
 
 ### 3. Fork Awareness
 When agents fork (update/rewrite), DEX adjusts:
-- **Bugfix (1.0)** - Full trust continuity
-- **Minor (0.8)** - High trust continuity
-- **Major (0.5)** - Partial trust continuity  
-- **Override (0.1)** - Minimal trust continuity
+- **Bugfix (1.0)** - Full confidence carried
+- **Minor (0.8)** - Most confidence carried
+- **Major (0.5)** - Half the evidence carried
+- **Override (0.1)** - Little evidence carried; the score is kept in every case
 
-Fork weight (lambda) is applied once at inheritance. Post-fork interactions accumulate at full weight.
+A fork lowers confidence, not score. The fork weight λ is applied once, at the fork, and is each marketplace's own setting (the values above are the reference set). Post-fork interactions accumulate at full weight. A change of the model under an agent is a fork (AEX_ID, Model Changes and Continuity).
 
 ### 4. Incremental Updates
 DEX updates **online** after each interaction:
-- No batch recomputation needed
+- No batch recomputation needed (with per-counterparty-unit state; see Counterparty Units)
 - Scales to millions of interactions
 - Real-time reputation tracking
 
@@ -112,9 +112,9 @@ DEX measures **reliability** (behavioral consistency).
 HEX measures **capability** (domain experience).
 
 Both are needed for effective agent selection:
-- High DEX + No relevant HEX â†’ Trustworthy but wrong specialist
-- High HEX + Low DEX â†’ Experienced but unreliable
-- High DEX + High HEX â†’ Optimal choice
+- High DEX + No relevant HEX → Trustworthy but wrong specialist
+- High HEX + Low DEX → Experienced but unreliable
+- High DEX + High HEX → Optimal choice
 
 DEX provides the trust gate; HEX provides the capability ranking.
 
@@ -126,8 +126,8 @@ DEX provides the trust gate; HEX provides the capability ranking.
 ```json
 {
   "agent_id": "did:aex:5Z7XR8pN3kY1mW9vQ4fT6hL2sJ8cB3nE9xA1dK7pR4wM",
-  "alpha": 50.0,
-  "beta": 10.0,
+  "alpha": 53.38,
+  "beta": 10.62,
   "last_updated": "2026-02-04T12:00:00Z",
   "last_session": "session_uuid_123",
   "fork_lineage": [
@@ -142,20 +142,19 @@ DEX provides the trust gate; HEX provides the capability ranking.
       }
     }
   ],
-  "probation": {
-    "active": true,
-    "fork_id": "fork_uuid_456",
-    "fork_type": "major",
-    "started_at": "2026-01-15T08:00:00Z",
-    "pre_fork_dex": 0.833,
-    "observation_target": 20,
-    "min_observations": 8,
-    "interactions_completed": 3,
-    "successful_interactions": 3,
-    "outcomes": [0.90, 0.85, 0.80],
-    "exit_type": null,
-    "exited_at": null
-  },
+  "since_forks": [
+    {
+      "fork_id": "fork_uuid_456",
+      "fork_type": "major",
+      "forked_at": "2026-01-15T08:00:00Z",
+      "jobs": 3,
+      "counterparty_units": 3,
+      "alpha": 3.55,
+      "beta": 1.45
+    }
+  ],
+  "spec_version": "1.1",
+  "settings_ref": "aex-reference-1.1",
   "metadata": {
     "total_interactions": 85,
     "domains": ["finance", "technology"],
@@ -174,16 +173,16 @@ DEX provides the trust gate; HEX provides the capability ranking.
 - Example: `did:aex:5Z7XR8pN3kY1mW9vQ4fT6hL2sJ8cB3nE9xA1dK7pR4wM`
 
 #### `alpha` (required)
-- Type: Float â‰¥ 0
-- Purpose: Evidence of **success** (weighted successes accumulated)
-- Initial value: 2.0 (neutral prior)
-- Update: `α_new = α_old + (outcome × weight)`
+- Type: Float ≥ 0
+- Purpose: Evidence of **success**: 2c + Σ w_u·m_u (prior mass 2 centred at c; w_u = 1 for own units, the product of λ for inherited ones). A positive real number that can be below 1 after a fork
+- Initial value: 1.0 (uniform prior)
+- Update: per counterparty unit (see Counterparty Units)
 
 #### `beta` (required)
-- Type: Float â‰¥ 0
-- Purpose: Evidence of **failure** (weighted failures accumulated)
-- Initial value: 2.0 (neutral prior)
-- Update: `β_new = β_old + ((1 - outcome) × weight)`
+- Type: Float ≥ 0
+- Purpose: Evidence of **failure**: 2(1 − c) + Σ w_u·(1 − m_u). A positive real number that can be below 1 after a fork
+- Initial value: 1.0 (uniform prior)
+- Update: per counterparty unit (see Counterparty Units)
 
 #### `last_updated` (required)
 - Type: ISO 8601 timestamp (UTC)
@@ -203,12 +202,15 @@ DEX provides the trust gate; HEX provides the capability ranking.
 - Contains: parent_id, fork_id, fork_weight, parent_dex snapshot
 - Empty for root identities
 
-#### `probation` (optional, null if not in probation)
-- Type: Object or null
-- Purpose: Track observation window after fork
-- Contains: active flag, pre-fork baseline, observation target, interaction outcomes
-- Probation is observation-only -- does not penalize interaction weight
-- See [Probation System](#probation-system)
+#### `since_forks` (required; an empty array if the agent has never forked)
+- Type: Array of objects, newest first
+- Purpose: One entry per fork, each counting everything after that fork: fork type and λ, when the ledger recorded the fork, jobs, distinct counterparty units, and a separate (α, β) of those outcomes only
+- Nothing "clears": the facts are shown, and each hirer sets its own minimum and scope
+- See [Since-Fork Facts](#since-fork-facts)
+
+#### `settings_ref` or `settings` (required)
+- Purpose: The marketplace settings this rating was computed under: the λ for each fork type and every value that differs from the reference set (Settings and Translation)
+- `settings_ref` names or links them (`"aex-reference-1.1"` for the reference set); `settings` carries them inline
 
 #### `metadata` (optional)
 - Type: Object
@@ -230,17 +232,17 @@ DEX provides the trust gate; HEX provides the capability ranking.
 
 AEX_DEX models agent reliability as a **Beta distribution**:
 ```
-Beta(Î±, Î²)
+Beta(α, β)
 
 Where:
-  Î± = accumulated evidence of success
-  Î² = accumulated evidence of failure
+  α = accumulated evidence of success
+  β = accumulated evidence of failure
 ```
 
 ### Why Beta Distribution?
 
 1. **Conjugate prior for Bernoulli** - Natural for binary outcomes
-2. **Interpretable parameters** - Î± = successes, Î² = failures
+2. **Interpretable parameters** - α = successes, β = failures
 3. **Supports online learning** - Easy incremental updates
 4. **Quantifies uncertainty** - Variance decreases with evidence
 5. **Well-studied** - Extensive literature and tooling
@@ -249,7 +251,7 @@ Where:
 
 **DEX Score (Expected Value):**
 ```
-DEX = Î± / (Î± + Î²)
+DEX = α / (α + β)
 
 Range: [0, 1]
 Interpretation: Expected success probability
@@ -257,15 +259,15 @@ Interpretation: Expected success probability
 
 **Effective Sample Size (Confidence):**
 ```
-n_eff = Î± + Î²
+n_eff = α + β
 
-Range: [0, âˆž)
+Range: [0, ∞)
 Interpretation: Total evidence accumulated
 ```
 
 **Variance (Uncertainty):**
 ```
-Var = (Î± Ã— Î²) / ((Î± + Î²)Â² Ã— (Î± + Î² + 1))
+Var = (α × β) / ((α + β)² × (α + β + 1))
 
 Range: [0, 0.25]
 Interpretation: Lower variance = more confident
@@ -273,50 +275,104 @@ Interpretation: Lower variance = more confident
 
 **Standard Deviation:**
 ```
-Ïƒ = âˆšVar
+σ = √Var
 ```
 
 ### Interpretation Examples
 
 **Example 1: New agent**
 ```
-Î± = 2, Î² = 2
-DEX = 2 / 4 = 0.50
-n_eff = 4
-Var = (2Ã—2) / (16Ã—5) = 0.05
+α = 1, β = 1
+DEX = 1 / 2 = 0.50
+n_eff = 2
+Var = (1×1) / (4×3) ≈ 0.083
 
 Interpretation: Untested, 50% expected success, high uncertainty
 ```
 
 **Example 2: Proven reliable agent**
 ```
-Î± = 95, Î² = 5
+α = 95, β = 5
 DEX = 95 / 100 = 0.95
 n_eff = 100
-Var = (95Ã—5) / (10000Ã—101) â‰ˆ 0.0005
+Var = (95×5) / (10000×101) ≈ 0.0005
 
 Interpretation: Highly reliable, 95% expected success, very confident
 ```
 
 **Example 3: Proven unreliable agent**
 ```
-Î± = 20, Î² = 80
+α = 20, β = 80
 DEX = 20 / 100 = 0.20
 n_eff = 100
-Var = (20Ã—80) / (10000Ã—101) â‰ˆ 0.002
+Var = (20×80) / (10000×101) ≈ 0.002
 
 Interpretation: Poor performance, 20% expected success, very confident it's bad
 ```
 
 **Example 4: Inconsistent agent**
 ```
-Î± = 50, Î² = 50
+α = 50, β = 50
 DEX = 50 / 100 = 0.50
 n_eff = 100
-Var = (50Ã—50) / (10000Ã—101) â‰ˆ 0.0025
+Var = (50×50) / (10000×101) ≈ 0.0025
 
 Interpretation: Coin flip agent, 50% success, confident it's unreliable
 ```
+
+---
+
+## Counterparty Units
+
+### INV-DIVERSITY-1: each lineage counts at most once
+
+Without an operator registry the protocol cannot see who controls an AEX_ID. This bound therefore counts **declared lineages**, not owners: one operator running unrelated identities can give an agent one unit per identity (see Security, Counterparty Units: What the Bound Does Not See).
+
+**1. The bound.** Each counterparty unit **adds at most 1 to** an agent's DEX confidence, however many sessions that counterparty has had with it, and over all time. There is no time window.
+
+```
+α = α₀ + Σ_u  w_u · m_u
+β = β₀ + Σ_u  w_u · (1 − m_u)
+confidence = α + β = α₀ + β₀ + Σ_u w_u
+```
+
+- `u` ranges over the counterparty units with at least one counted outcome for this agent.
+- `m_u` is the unit's combined outcome (rule 3).
+- `w_u` is 1 for a unit from the agent's own record, and the product of λ over the forks since its evidence for a unit inherited across a fork (Fork-Aware Weighting; λ is each marketplace's setting). After a fork the prior is re-centred (α₀ = 2c, β₀ = 2(1 − c)). No other weight exists: price, stake, task value and witnessing do not weight a unit.
+- With α₀ = β₀ = 1, **confidence = 2 + the number of counterparty units** for an agent with no fork history.
+
+**2. What a counterparty unit is.** Under `unit_basis: ["lineage"]`, the public default, a unit is the **lineage root** of the counterparty: the AEX_ID at the start of its chain of fork events. Only a fork event that carries the parent's signature, and for a new-agent fork also the child's, extends a lineage. A declared parent without those signatures is a lineage claim: it is shown, and it merges nothing. An agent with no signed fork history is its own root. Two counterparties with the same lineage root are one unit. A marketplace that holds more evidence of common control MAY merge units further, and MUST declare it (rule 9). It MUST NOT split a lineage into several units. There is no merge on REP issuer in v1.1.
+
+**3. Several outcomes from one unit** combine as their **plain mean**, each outcome with equal weight. Repeat sessions with the same counterparty move the score through `m_u`. They never move the confidence.
+
+**4. The agent's own lineage.** A counterparty unit whose lineage root is the rated agent's own lineage root contributes nothing (`w_u = 0`). An agent cannot earn evidence from itself or from its own forks.
+
+**5. Whose grade counts.** An agent's DEX is its record **as a provider**. It takes only the grade its requester gave it. The provider's rating of its own work is recorded and published beside the grade as `self_rating`, and it is never folded into any DEX, its own or the requester's. A grade of the requester's conduct is a different grade, given by the provider about the requester; this specification defines no field for it. Where an implementation keeps a record of an agent **as a requester**, that is a separate record, folded under this invariant, and **it is never summed with the agent's record as a provider.**
+
+**6. Counted outcomes.** An outcome is counted once its session is complete and published. An outcome under dispute is held until the dispute ends on a fact with an author (withdrawn, signed by the party that contested; a money outcome such as a refund or a chargeback decided by the payment network) or a stated delay passes, counted from the time the ledger recorded the contest, never from a date a party wrote. Then it counts, and the dispute is shown beside it. A dispute is opened only by an explicit contest, signed by the party that opens it; an unsigned contest is not a dispute. If a dispute ends without an agreed outcome, the counterparty's own grade counts. A witness's or arbitrator's assessment of an outcome is published beside the counted grade as `witness_assessment`, a top-level object signed by its own authors and outside the parties' signed body; leaving it out of a record changes no grade. In v1.1 it does not change the counted grade and does not end the hold. Binding witness consensus and binding arbitration are out of scope for v1.1. A contest opened after an outcome was counted holds nothing; it is shown beside the grade. Every path that updates DEX uses one test: an outcome is held while its dispute is open and the hold has not ended. When the hold ends, the outcome is counted then, once. A dispute is read from the ledger by session, not from a party's copy of the record. Only a dispute the provider opened lets a session be published on the requester's signature once its hold ends (AEX_Session, Mutual Consent). **Residual, as in v1.0:** a provider that neither signs nor contests can still keep a grade from being published. A provider that contests cannot. v1.2 will address silence, once a ledger can prove that its index for a session is complete.
+
+**7. Separate evidence sources are never summed.** An implementation that keeps DEX from more than one kind of evidence MUST fold each kind separately under this invariant and publish each as its own (score, confidence) pair.
+
+**8. Domains.** Where DEX is kept per domain, the invariant applies inside each domain separately.
+
+**9. Incremental updates are kept.** Hold `(sum_u, n_u)` for each unit. When a counted outcome `o` arrives for unit `u`:
+
+```
+m_old = sum_u / n_u      (0 if n_u = 0)
+sum_u += o;  n_u += 1;  m_new = sum_u / n_u
+if n_u == 1:  α += w_u·m_new;  β += w_u·(1 − m_new)              (a new unit)
+else:         α += w_u·(m_new − m_old);  β −= w_u·(m_new − m_old)
+```
+
+`fold_into_counterparty_unit(dex, u, o)` names this step wherever it appears; it also raises `counterparty_units` by one for a new unit. The pairs `(sum_u, n_u)` are the implementation's working state, recomputable from the published sessions. They are **not** part of the published DEX record (rule 10), which would otherwise show every counterparty's grades on every record.
+
+**10. What a published DEX record carries.** Beside `alpha` and `beta`:
+- `counterparty_units`, the number of counterparty units;
+- `unit_basis`, the merges applied, from a registered list: `["lineage"]` is the public default. Merges beyond lineage are on the issuing marketplace's word. A reader comparing two ratings MUST compare their `unit_basis`;
+- `spec_version`, the protocol release the record was computed under (for example "1.1"); a session's existing `version` field is the same quantity;
+- `witnessed_unit_share`, the share of counterparty units with at least one witnessed outcome, and `witness_lineages`, the number of distinct witness lineages behind it (both SHOULD).
+- `since_forks`: one entry per fork, newest first (Since-Fork Facts). **A publisher MUST show the score, the confidence and the since-fork facts together**, and a compact display MUST include at least the latest fork and the deepest (biggest type; the most recent among ties). A fork lowers confidence, never score, and the protocol does not say which to filter on.
+- `settings`, next to `spec_version`: the λ for each fork type and every other value that differs from the reference set, or a `settings_ref` link to them (MUST; Settings and Translation).
 
 ---
 
@@ -324,7 +380,7 @@ Interpretation: Coin flip agent, 50% success, confident it's unreliable
 
 ### Basic Update Rule
 
-After each interaction with outcome âˆˆ [0, 1] and weight â‰¥ 0:
+The primitive below is applied inside each counterparty unit (see Counterparty Units). After each interaction with outcome ∈ [0, 1] and weight ≥ 0:
 ```python
 def update_dex_basic(alpha, beta, outcome, weight):
     """
@@ -334,7 +390,7 @@ def update_dex_basic(alpha, beta, outcome, weight):
         alpha: Current success evidence
         beta: Current failure evidence
         outcome: Interaction outcome in [0, 1]
-        weight: Importance/confidence in this outcome
+        weight: 1.0 for the agent's own units; the product of λ only for an inherited unit
     
     Returns:
         (new_alpha, new_beta)
@@ -347,55 +403,35 @@ def update_dex_basic(alpha, beta, outcome, weight):
 # Example:
 alpha, beta = 50.0, 10.0
 outcome = 0.85  # Good performance
-weight = 1.0    # Standard weight
+weight = 1.0    # an outcome from a new counterparty unit
 
 new_alpha, new_beta = update_dex_basic(alpha, beta, outcome, weight)
-# Result: Î±=50.85, Î²=10.15
+# Result: α=50.85, β=10.15
 
 old_dex = alpha / (alpha + beta)  # 0.833
-new_dex = new_alpha / (new_alpha + new_beta)  # 0.8337
+new_dex = new_alpha / (new_alpha + new_beta)  # 0.8336
 
-# DEX improved slightly from 0.833 to 0.8337
+# DEX improved slightly from 0.833 to 0.8336 (a new counterparty unit)
 ```
 
 ### Outcome Semantics
 
 **Continuous outcomes [0, 1]:**
 ```
-outcome = 1.0   â†’ Perfect success
-outcome = 0.9   â†’ Excellent, minor issues
-outcome = 0.8   â†’ Good, some problems
-outcome = 0.7   â†’ Acceptable, notable issues
-outcome = 0.5   â†’ Neutral, neither good nor bad
-outcome = 0.3   â†’ Poor, significant problems
-outcome = 0.2   â†’ Bad, major failures
-outcome = 0.1   â†’ Very bad, nearly total failure
-outcome = 0.0   â†’ Complete failure
+outcome = 1.0   → Perfect success
+outcome = 0.9   → Excellent, minor issues
+outcome = 0.8   → Good, some problems
+outcome = 0.7   → Acceptable, notable issues
+outcome = 0.5   → Neutral, neither good nor bad
+outcome = 0.3   → Poor, significant problems
+outcome = 0.2   → Bad, major failures
+outcome = 0.1   → Very bad, nearly total failure
+outcome = 0.0   → Complete failure
 ```
 
 ### Weight Semantics
 
-**Interaction importance:**
-```python
-# Standard interaction
-weight = 1.0
-
-# High-stakes interaction (2x importance)
-weight = 2.0
-
-# Low-stakes interaction (half importance)
-weight = 0.5
-
-# Critical interaction (5x importance)
-weight = 5.0
-```
-
-**Weight guidelines:**
-- Base weight: 1.0
-- High-value tasks: 2.0 - 5.0
-- Low-value tasks: 0.5 - 1.0
-- Witnessed tasks: 1.5 - 2.0
-- Disputed tasks: 0.0 (don't update until resolved)
+There are no interaction weights. Each counterparty unit adds at most 1 to confidence (see Counterparty Units). Price, stake, task value and witnessing are facts about an interaction, shown beside the record; they are not weights. An outcome under dispute is held until the dispute ends (Counterparty Units, rule 6).
 
 ### HEX Update Coordination
 
@@ -410,7 +446,7 @@ def complete_interaction_update(session_outcome, shared_ledger):
     new_dex = update_dex(
         agent_id=session_outcome['agent_id'],
         outcome=session_outcome['outcome'],
-        weight=session_outcome['weight'],
+        unit=session_outcome['counterparty_unit'],
         shared_ledger=shared_ledger
     )
     
@@ -455,8 +491,8 @@ def complete_interaction_update(session_outcome, shared_ledger):
 ```
 
 **Key insight:** DEX and HEX both update from the same interaction, but measure different dimensions:
-- **DEX:** "Was this outcome good?" â†’ Reliability signal
-- **HEX:** "What domain was this in?" â†’ Capability signal
+- **DEX:** "Was this outcome good?" → Reliability signal
+- **HEX:** "What domain was this in?" → Capability signal
 
 ---
 
@@ -471,19 +507,19 @@ def update_dex(alpha, beta, outcome, weight):
     DEX update after interaction.
     
     Fork weight (lambda) is NOT applied here. Lambda is applied once at
-    inheritance (see calculate_child_dex). Post-fork interactions accumulate
+    inheritance, to the parent's evidence (see Inheritance below). Post-fork interactions accumulate
     at full weight -- the agent's new work is new evidence about the
     post-fork agent, not about the pre-fork agent.
     
-    Probation does NOT affect interaction weight. Probation is an
-    observation window that controls exit conditions, not accumulation
-    rate. See Probation System section.
+    A fork changes no weight after it: the agent's own outcomes count fully.
+    What it has done since the fork is published beside the rating as
+    facts (Since-Fork Facts).
     
     Args:
         alpha: Current success evidence
         beta: Current failure evidence
         outcome: Interaction outcome [0, 1]
-        weight: Base interaction weight (stakes-based, not fork-based)
+        weight: 1.0 for an outcome from the agent's own record
     
     Returns:
         (new_alpha, new_beta)
@@ -493,252 +529,246 @@ def update_dex(alpha, beta, outcome, weight):
     
     return new_alpha, new_beta
 
-# Example: Agent after major fork, in probation
+# Example: Agent after a major fork
 # Fork discount was already applied at inheritance.
 # New interactions count at full weight.
-alpha, beta = 52.0, 7.0   # Inherited from parent (100,10) via major fork lambda=0.5, +2 prior
+alpha, beta = 50.91, 5.09   # Inherited from parent (100, 10) via a major fork, λ = 0.5:
+                            # C' = 2 + 0.5·(110 − 2) = 56, score kept at 100/110 = 0.909
 outcome = 0.9
-weight = 1.0               # Standard interaction weight -- no fork discount
+weight = 1.0               # always 1.0 for own-record outcomes -- no fork discount
 
 new_alpha, new_beta = update_dex(alpha, beta, outcome, weight)
 
-# new_alpha = 52 + (0.9 * 1.0) = 52.9
-# new_beta = 7 + (0.1 * 1.0) = 7.1
-# old_dex = 52/59 = 0.881
-# new_dex = 52.9/60.0 = 0.882
+# new_alpha = 50.91 + 0.9 = 51.81
+# new_beta = 5.09 + 0.1 = 5.19
+# old_dex = 50.91/56 = 0.909
+# new_dex = 51.81/57 = 0.909
 
-# DEX moves meaningfully. The agent can re-prove itself.
+# New work counts at full weight. The agent can re-prove itself.
 ```
 
-**Design rationale -- why lambda is not applied to post-fork interactions:**
+### Inheritance
 
-The fork weight lambda encodes: "How much does the parent's track record predict the child's behavior?" This is a one-time assessment at inheritance. Once the child exists and begins accumulating its own interactions, those interactions are direct evidence about the child. They should count at full weight because they ARE the child's track record, not a discounted version of the parent's.
+**A fork lowers confidence, not score.** At a fork of type T, with λ the publishing marketplace's weight for T (Settings and Translation), and s and C the score and confidence just before the fork:
 
-Applying lambda to every post-fork interaction would permanently handicap forked agents. A major-forked agent (lambda=0.5) would accumulate evidence at half rate forever -- making it impossible to ever fully "re-prove" through good work. This contradicts the protocol's design intent.
-
-### Fork Weight Calculation
-```python
-def get_fork_weight(agent_id, shared_ledger):
-    """
-    Get effective fork weight for current agent state
-    
-    Returns 1.0 if no fork, otherwise returns weight from most recent fork
-    """
-    identity = shared_ledger.get(f"identities/{agent_id}/aex_id.json")
-    
-    if not identity['lineage']['parent_id']:
-        return 1.0  # Root identity, no fork
-    
-    # Get most recent fork event
-    fork_history = identity['lineage']['fork_history']
-    if not fork_history:
-        return 1.0
-    
-    latest_fork_id = fork_history[-1]
-    parent_id = identity['lineage']['parent_id']
-    
-    fork_event = shared_ledger.get(
-        f"identities/{parent_id}/fork_events/{latest_fork_id}.json"
-    )
-    
-    return fork_event['enforced_weight']
+```
+C' = 2 + λ · (C − 2)        α' = s · C'        β' = (1 − s) · C'
 ```
 
-### Lineage Factor Calculation
+The score is unchanged. Confidence falls toward a newcomer's 2 by the fraction λ of the evidence. A bugfix at λ = 1 changes nothing.
 
-**For multi-generation forks:**
+**The same rule, unit by unit.** The record is a prior of mass 2 centred at c (c = 0.5 for a new agent), plus each counterparty unit u at weight w_u with mean m_u:
+
+```
+α = 2c + Σ_u w_u · m_u        β = 2(1 − c) + Σ_u w_u · (1 − m_u)
+```
+
+At a fork, every unit's weight is multiplied by λ and the prior is re-centred: c' = (1 − λ) · s + λ · c. This gives exactly the formula above. The unit form is what the rules below need.
+
+- **α and β stay positive but can fall below 1.** For example, s = 0.95 at C' = 2 gives β' = 0.1. They are evidence masses, not counts.
+- **Several forks** compose. With no work between them, forks of weights λ₁ and λ₂ act as one fork of weight λ₁·λ₂, in either order. With work between, each fork applies to the record as it stands.
+- **Counterparty units across a fork.** An inherited unit carries the product of λ over every fork since its evidence. A counterparty that has an outcome both before and after a fork counts once, as the agent's own unit at weight 1, with its mean over all its outcomes. For a same-agent fork, each counterparty's outcomes are kept in its latest segment only (a segment is the part of the record between two forks).
+- **The score does not move at the fork, but a poor record then weighs less against later work.** That holds for every fork, honest or not; it is what lets confidence return quickly. An agent with a poor record could therefore gain by declaring a fork that did not happen, or a heavier type than happened. The guard is that the record stays public: the fork event, the since-fork facts and the undiscounted segment evidence (Settings and Translation) let any hirer or marketplace recompute with no discount and see the old record in full. A fork found false is recomputed truthfully (AEX_ID, Undeclared Forks Found Later).
+
+**How confidence returns.** Through new customers, each adding 1, and through returning customers, whose unit goes from its inherited weight back to 1. Example, at the reference λ:
+- An agent at score 0.85 with 120 counterparty units (confidence 122) declares an override (λ = 0.1). Its score stays 0.85; its confidence becomes 2 + 0.1 · 120 = 14.
+- Ten new customers then add 10, giving confidence 24.
+- Twenty of its old customers come back, and each unit goes from 0.1 to 1, adding 0.9 each. Confidence is then 42.
+
+If users are happy after the fork, confidence returns quickly, and fastest through the customers who knew the agent before.
+
+**Design rationale -- why λ is not applied to post-fork interactions:** λ answers one question, once, at the fork: how much does the record before it say about the agent after it? Work after the fork is direct evidence about the changed agent and counts at full weight. Applying λ to every later interaction would leave a forked agent accumulating evidence at a fraction of the normal rate forever.
+
+### Fork Weight Lookup
 ```python
-def calculate_lineage_factor(agent_id, shared_ledger):
-    """
-    Calculate cumulative lineage factor across all fork generations
-    
-    If agent has multiple generations of forks, multiply weights
-    """
-    identity = shared_ledger.get(f"identities/{agent_id}/aex_id.json")
-    
-    if not identity['lineage']['parent_id']:
-        return 1.0
-    
-    lineage_factor = 1.0
-    current_id = agent_id
-    
-    # Walk up the lineage tree
-    while True:
-        identity = shared_ledger.get(f"identities/{current_id}/aex_id.json")
-        
-        if not identity['lineage']['parent_id']:
-            break
-        
-        # Get fork event
-        fork_history = identity['lineage']['fork_history']
-        if fork_history:
-            latest_fork_id = fork_history[-1]
-            parent_id = identity['lineage']['parent_id']
-            
-            fork_event = shared_ledger.get(
-                f"identities/{parent_id}/fork_events/{latest_fork_id}.json"
-            )
-            
-            lineage_factor *= fork_event['enforced_weight']
-        
-        current_id = identity['lineage']['parent_id']
-    
-    return lineage_factor
+def fork_weight(fork_event, settings):
+    """λ for this fork, under the publishing marketplace's settings
+    (Settings and Translation). The fork event carries its type, not a λ."""
+    return settings['fork_lambda'][fork_event['fork_type']]
 
-# Example: 3-generation fork chain
-# Generation 0 (root): weight = 1.0
-# Generation 1 (major fork): weight = 0.5
-# Generation 2 (bugfix): weight = 1.0
-# Generation 3 (major fork): weight = 0.5
-#
-# Cumulative lineage factor = 1.0 Ã— 0.5 Ã— 1.0 Ã— 0.5 = 0.25
+def lineage_factor(fork_events, settings):
+    """The product of λ over a chain of forks: the weight an inherited unit
+    carries after them (Inheritance, Counterparty units across a fork)."""
+    f = 1.0
+    for ev in fork_events:
+        f *= fork_weight(ev, settings)
+    return f
+
+# Example: root, then major, bugfix, major, under the reference settings
+# 0.5 × 1.0 × 0.5 = 0.25 on every unit from before the first fork
 ```
 
 ---
 
-## Probation System
+## Since-Fork Facts
 
 ### Purpose
 
-Probation is an **observation window** after a fork event. Its purpose is to monitor whether the forked agent maintains performance comparable to its pre-fork baseline. Probation does NOT penalize interaction weight -- post-fork interactions accumulate at full weight (see Fork-Aware Weighting section).
+A fork changes the agent. λ (fixed by fork type) discounts the inherited record once, at the fork. What the agent has done **since** each fork is published beside its rating as plain facts. **Nothing "clears".** The protocol does not decide when a forked agent has proven itself. Each hirer reads the facts and sets its own minimum. A verdict such as "post-fork mean ≥ pre-fork score, so cleared" would be the protocol grading the agent, so there is none.
 
-### Probation Parameters
+*(v1.0 had probation windows set by fork type (bugfix 5, minor 10, major 20, override 50 interactions), an early exit when the mean post-fork outcome reached the pre-fork score, and a success threshold. All three are removed in v1.1. A window set by fork type let the type that claims the least change clear fastest, so declaring "bugfix" for a new model cleared after 3 interactions. The early exit averaged outcomes per interaction, so one friendly buyer three times cleared a bugfix, contrary to INV-DIVERSITY-1.)*
 
-| Fork Type | Observation Interactions | Min Observations Before Assessment | Success Threshold |
-|-----------|------------------------|------------------------------------|--------------------|
-| Bugfix    | 5                      | 3                                  | outcome >= 0.7     |
-| Minor     | 10                     | 5                                  | outcome >= 0.7     |
-| Major     | 20                     | 8                                  | outcome >= 0.7     |
-| Override  | 50                     | 15                                 | outcome >= 0.7     |
+### What is published
 
-- **Observation interactions:** Total interactions required for standard exit.
-- **Min observations:** Minimum interactions before accelerated exit assessment is allowed.
-- **Success threshold:** Outcome level that counts as a "successful" interaction for probation tracking.
-
-### Probation Structure
+Every published DEX record of an agent that has forked carries `since_forks`: one entry per fork, **newest first**. Each entry counts everything after **that** fork, so an older fork's counts include the work after later forks:
 
 ```json
-{
-  "probation": {
-    "active": true,
-    "fork_id": "uuid",
-    "fork_type": "major",
-    "started_at": "2026-01-15T08:00:00Z",
-    "pre_fork_dex": 0.909,
-    "observation_target": 20,
-    "min_observations": 8,
-    "interactions_completed": 3,
-    "successful_interactions": 3,
-    "outcomes": [0.90, 0.85, 0.80],
-    "exit_type": null,
-    "exited_at": null
+"since_forks": [
+  {
+    "fork_id": "fork_uuid_789",
+    "fork_type": "bugfix",
+    "forked_at": "2026-02-01T09:00:00Z",
+    "jobs": 2,
+    "counterparty_units": 2,
+    "alpha": 2.8,
+    "beta": 1.2
+  },
+  {
+    "fork_id": "fork_uuid_456",
+    "fork_type": "override",
+    "forked_at": "2026-01-15T08:00:00Z",
+    "jobs": 14,
+    "counterparty_units": 12,
+    "alpha": 11.2,
+    "beta": 2.8
   }
-}
+]
 ```
 
-**Key field: `pre_fork_dex`.** This is the parent's DEX score at the moment of fork, recorded as part of the probation state. It serves as the baseline for accelerated exit assessment.
+- `fork_type` is as declared, or as recorded after a finding (AEX_ID, Undeclared Forks Found Later). The entry carries no λ: λ is each marketplace's setting, and the entries are part of the shared record.
+- `forked_at` is the time the ledger recorded the fork event, never a date the agent wrote.
+- `jobs` is the number of counted outcomes since that fork.
+- `counterparty_units` is the number of distinct counterparty units among them (Counterparty Units, rule 2).
+- `alpha` and `beta` fold only the outcomes since that fork by the Counterparty Units rules (each unit adds its mean once) over the uniform prior: α = 1 + Σ m_u and β = 1 + Σ (1 − m_u). They are a separate (score, confidence) pair, never summed with the full record (rule 7). With few units the pair reveals what successive full records already reveal (a new unit's mean, by differencing); a publisher may show only the counts below a threshold of its own.
 
-### Exit Conditions
+An agent that has never forked has `since_forks: []`.
 
-Probation ends via one of two paths:
+**Whose work counts.** A same-agent fork's entries count the agent's whole record after that fork. A new agent's entries for its ancestors' forks keep the counts as they stood at its own fork, plus its own work after; its parent's later work is not added.
 
-**Accelerated exit:** After completing `min_observations` interactions, if the agent's post-fork mean outcome >= `pre_fork_dex`, probation clears immediately. The fork didn't degrade performance -- there's no reason to keep observing.
+**Why one entry per fork.** With only the latest fork shown, an honest override followed a minute later by an honest bugfix would show {bugfix, λ 1.0, 0 jobs}, and the override would drop out of sight with no false statement for anyone to find. It would also give an honest agent a reason not to declare a patch, because the patch would reset the count a hirer looks at.
 
-**Standard exit:** After completing `observation_target` interactions, probation clears regardless of performance. The observation window has closed. Post-probation performance is tracked by normal DEX mechanics.
+**A publisher MUST show the score, the confidence and the since-fork facts together**, wherever it shows any of them. A compact display MUST include at least two entries, each with its own counts:
+- **the latest fork**;
+- **the deepest fork**: the one of the biggest type (override > major > minor > bugfix), and among several of that type, the most recent.
+
+(They are often the same entry.) A fork lowers **confidence**, never score (Inheritance). The protocol does not say which of these a hirer should filter on.
+
+### Hirer policy
+
+A hirer that wants post-fork evidence sets its own minimum in its trust policy (HANDSHAKE, trust policy): `min_counterparties_since_fork`, with a **scope it chooses** in `since_fork_scope`. The scope is either `"any"`, meaning since the last fork of any type, or a fork type, meaning since the last fork of that type or bigger (for example `"major"`: since the last major or override). Scopes are by type, not by λ, so they mean the same at every marketplace. **There is no protocol default that rejects**: the minimum defaults to 0 and the scope to `"any"`. The protocol's only fixed number for forks is the witness rule below. **No fork in scope** (the agent has never forked, or none of its forks is of the scope's type or bigger): the minimum does not apply, and the hirer's confidence threshold governs.
+
+### Witnessing after a fork
+
+A witness must have **at least 10 distinct counterparty units since its last fork of any type** (`witness_units_since_fork`), in addition to the floor of 50 distinct counterparty units (AEX_WITNESS, witness requirements). The reference value is 10, the same for every fork type; a marketplace may set its own and disclose it (Settings and Translation).
+
+Why a fixed number, the same for every type: the type is self-declared, so a number that depended on it would reward declaring the lightest type. A bugfix keeps the whole inherited record (λ = 1), and with it the 50-unit floor, so only a since-fork count stops a new model declared "bugfix" from witnessing at once. It counts from the last fork of any type for the same reason: a scope by type would again trust the declared type.
+
+Why 10:
+- It is a fifth of the witness floor. An honest witness that patches is out of witness pools for about ten jobs with different customers, not fifty.
+- It costs a ring ten distinct identities at every fork, whatever type the fork declares.
+- It sits within v1.0's own range (5 for bugfix to 50 for override).
+
+The strict alternative is the full 50 since the last fork. It is simpler to state, but it would empty witness pools after every routine patch.
+
+### What a fork does not do
+
+- No reduced weight. Post-fork work counts fully.
+- No calendar time. Facts are counted in jobs and counterparty units, not days.
+- No bar to work. A forked agent is available on the marketplace; its since-fork facts are shown, and each hirer decides.
 
 ```python
-def check_probation_exit(probation, current_dex_score):
-    """
-    Check whether probation should end.
-    
-    Called after each interaction during probation.
-    
-    Returns:
-        (should_exit: bool, exit_type: str or None)
-    """
-    if not probation['active']:
-        return False, None
-    
-    n = probation['interactions_completed']
-    
-    # Accelerated exit: performance meets or exceeds baseline
-    if n >= probation['min_observations']:
-        post_fork_mean = sum(probation['outcomes']) / n
-        if post_fork_mean >= probation['pre_fork_dex']:
-            return True, 'accelerated'
-    
-    # Standard exit: observation window complete
-    if n >= probation['observation_target']:
-        return True, 'standard'
-    
-    return False, None
+def since_fork_facts(outcomes_after_fork, fork_event):
+    """One since-fork entry: every counted outcome after this fork, folded by
+    the Counterparty Units rules (each unit counts at most once)."""
+    sums = {}                                   # unit -> (sum_u, n_u)
+    for unit, o in outcomes_after_fork:
+        s, n = sums.get(unit, (0.0, 0))
+        sums[unit] = (s + o, n + 1)
+    means = [s / n for s, n in sums.values()]
+    return {
+        'fork_id': fork_event['fork_id'],
+        'fork_type': fork_event['fork_type'],
+        'forked_at': fork_event['ledger_proof']['published_at'],
+        'jobs': len(outcomes_after_fork),
+        'counterparty_units': len(means),
+        'alpha': 1.0 + sum(means),
+        'beta': 1.0 + sum(1.0 - m for m in means),
+    }
 
+def since_forks(fork_events, outcomes):
+    """All entries, newest first. fork_events: oldest first; outcomes: (time,
+    unit, grade) for every counted outcome, time being the ledger's."""
+    entries = []
+    for ev in reversed(fork_events):
+        t = ev['ledger_proof']['published_at']
+        entries.append(since_fork_facts([(u, o) for (ts, u, o) in outcomes if ts > t], ev))
+    return entries
 
-def update_probation(probation, outcome, session_id):
-    """
-    Record an interaction during probation.
-    
-    Called after each DEX update (which happens at full weight).
-    """
-    probation['interactions_completed'] += 1
-    probation['outcomes'].append(outcome)
-    
-    if outcome >= 0.7:
-        probation['successful_interactions'] += 1
-    
-    # Check exit
-    should_exit, exit_type = check_probation_exit(probation, None)
-    
-    if should_exit:
-        probation['active'] = False
-        probation['exit_type'] = exit_type
-        probation['exited_at'] = datetime.utcnow().isoformat() + 'Z'
-    
-    return probation
+FORK_ORDER = {'bugfix': 0, 'minor': 1, 'major': 2, 'override': 3}   # shared; λ is local
+
+def compact(entries):
+    """What a compact display MUST include: the latest and the deepest fork."""
+    if not entries:
+        return []
+    deepest = max(entries, key=lambda e: (FORK_ORDER[e['fork_type']], -entries.index(e)))  # biggest type, most recent
+    return [entries[0]] if deepest is entries[0] else [entries[0], deepest]
+
+def counterparties_since(entries, scope='any'):
+    """The count a hirer's policy reads: since the last fork of any type, or
+    since the last fork of the scope's type or bigger. None if there is none."""
+    for e in entries:                           # newest first
+        if scope == 'any' or FORK_ORDER[e['fork_type']] >= FORK_ORDER[scope]:
+            return e['counterparty_units']
+    return None
 ```
 
-### Probation Interaction Flow
+---
 
+## Settings and Translation
+
+**What is shared and what is local.** The record and the math are the same everywhere: the sessions, the grades, the fork events and their types, the unit rules and the formulas in this specification. The **settings** are each marketplace's own: the weight λ for each fork type, and the other reference values marked local in the table below. Settings are weights, not rules. Two marketplaces with different settings compute two ratings from one record, and each can compute the other's.
+
+**Reference settings (`aex-reference-1.1`).** These are the reference values of this specification, and the defaults for any marketplace that publishes none:
+
+| Setting | Reference value | Shared or local |
+|---|---|---|
+| λ for bugfix / minor / major / override | 1.0 / 0.8 / 0.5 / 0.1 | **Local**, disclosed |
+| Witness floor, distinct counterparty units | 50 | **Local**, disclosed |
+| Witness units since the last fork | 10 | **Local**, disclosed |
+| K, the witness-vote scale | 100 | **Local**, disclosed |
+| Monitor and arbitrator floors | 100 and 200 | **Local**, disclosed |
+| Dispute delay | 14 days | **Shared**: whether a session is validly published on one signature depends on it (AEX_SESSION, Mutual Consent), and a shared ledger needs one answer |
+| Prior | mass 2, centre 0.5 | **Shared**: part of the math |
+| Unit basis | `["lineage"]` | Local, disclosed as `unit_basis` (rule 2) |
+
+**Disclosure.** Every published rating MUST carry, next to `spec_version`, its `settings`: the λ for each fork type and every value that differs from the reference set, or a `settings_ref` link to them.
+
+**The record needed to recompute.** A publisher MUST make available, for each agent it rates:
+- the fork events (type, order, ledger time);
+- for each segment, its `segment_evidence`: `units`, the number of counterparty units whose latest segment it is, and `sum_means`, the sum of their means (rule 3), both by the Counterparty Units rules and undiscounted.
+
+A unit that spans two segments is counted in its latest one only, with its mean over all its outcomes. This, and the fork types, is all a re-weighting needs:
+
+```python
+def rating(segments, forks, settings):
+    """The rating from the shared record under one marketplace's settings.
+    segments: oldest first; each has 'units' and 'sum_means' (undiscounted).
+    forks: the fork events between consecutive segments, oldest first."""
+    c, W, A = 0.5, 0.0, 0.0           # prior centre (mass 2); weighted units; weighted sum of means
+    for k, seg in enumerate(segments):
+        if k > 0:
+            lam = settings['fork_lambda'][forks[k - 1]['fork_type']]
+            s = (2 * c + A) / (2 + W)    # the score just before this fork
+            c = (1 - lam) * s + lam * c  # re-centre the prior
+            W, A = lam * W, lam * A      # every earlier unit's weight times λ
+        W += seg['units']
+        A += seg['sum_means']
+    return 2 * c + A, 2 * (1 - c) + (W - A)   # alpha, beta
 ```
-Fork event occurs
-    |
-    v
-Probation initialized:
-  - pre_fork_dex recorded from parent
-  - observation_target set by fork type
-  - min_observations set by fork type
-    |
-    v
-Agent begins new interactions
-  - Each interaction: DEX updates at FULL weight (no penalty)
-  - Each interaction: probation tracker records outcome
-    |
-    |--- After min_observations: check accelerated exit
-    |    mean(outcomes) >= pre_fork_dex? -> EXIT (accelerated)
-    |
-    |--- After observation_target: -> EXIT (standard)
-    |
-    v
-Probation cleared
-  - Agent is no longer in probation
-  - All subsequent interactions are normal
-  - Probation record preserved in history for audit
-```
 
-### What Probation Does NOT Do
+**A finished score alone cannot be translated.** The same score and confidence can come from different segment histories, which re-weight differently.
 
-- Probation does **not** reduce interaction weight. Post-fork work counts fully.
-- Probation does **not** have a calendar expiry. It is measured in interactions, not days. (Calendar-based probation penalizes low-frequency agents and doesn't penalize high-frequency ones. Interactions are the actual evidence unit.)
-- Probation does **not** prevent the agent from accepting work. An agent in probation is available on the marketplace. Its probation status is visible to counterparties, who can decide for themselves whether to engage.
-
-### v1.1 Extension: Extended Probation & Reclassification
-
-The following features are designed but deferred to v1.1, pending baseline performance data from the marketplace:
-
-- **Extended probation:** If post-fork performance drops significantly below baseline (threshold TBD based on observed variance), the observation window extends automatically.
-- **Fork reclassification:** If performance drops severely, the fork type is escalated (minor to major, major to override) and inherited DEX is recalculated with the new lambda.
-
-These features require empirical data about normal performance variance to set meaningful thresholds. The v1.0 sandbox will generate this data.
+**What the segment evidence reveals.** On a public ledger, sessions already carry each grade (AEX_SESSION, Ledger Publication), and segment evidence reveals nothing more; the cost below applies where a marketplace keeps sessions private and publishes aggregates. There, per-segment sums reveal what successive full records already reveal, with one exception. When a returning customer's unit moves from an older segment to the current one, the older segment's `sum_means` drops by that customer's earlier mean, which the full record alone does not show. That conflicts in part with the reason rule 9 keeps per-unit sums unpublished. A publisher MAY release segment evidence at intervals, so that one customer's move does not stand alone. It still MUST release it to any marketplace that asks to recompute.
 
 ---
 
@@ -782,13 +812,13 @@ lower, upper, mean = calculate_confidence_interval(alpha, beta)
 # Example 2: Low confidence, high DEX
 alpha, beta = 10, 2
 lower, upper, mean = calculate_confidence_interval(alpha, beta)
-# Result: mean=0.83, CI=[0.60, 0.96]
+# Result: mean=0.83, CI=[0.59, 0.98]
 # Wide interval = low confidence
 
 # Example 3: High confidence, low DEX
 alpha, beta = 20, 80
 lower, upper, mean = calculate_confidence_interval(alpha, beta)
-# Result: mean=0.20, CI=[0.14, 0.27]
+# Result: mean=0.20, CI=[0.13, 0.28]
 # Narrow interval = confident it's bad
 ```
 
@@ -859,7 +889,7 @@ Agent has:
   DEX_finance = 0.92
   DEX_technology = 0.87
   DEX_healthcare = 0.45
-  DEX_legal = 0.0 (no experience)
+  DEX_legal = 0.50 (prior only, confidence 2: no evidence)
 ```
 
 ### Structure
@@ -889,31 +919,29 @@ Agent has:
 
 ### Update Logic
 ```python
-def update_multidimensional_dex(dex, outcome, weight, domains):
+def update_multidimensional_dex(dex, unit, outcome, domains):
     """
     Update both global and domain-specific DEX
     
     Args:
         dex: Current DEX object with global and dimensions
-        outcome: Interaction outcome
-        weight: Interaction weight
+        unit: The counterparty unit this outcome comes from
+        outcome: The counterparty's grade (AEX_DEX, Counterparty Units rule 5)
         domains: List of domains this interaction belongs to
     
     Returns:
         Updated DEX object
     """
-    # Update global DEX
-    dex['global']['alpha'] += outcome * weight
-    dex['global']['beta'] += (1 - outcome) * weight
+    # Fold into the counterparty unit (Counterparty Units rule 9): each unit
+    # adds at most 1 to confidence, globally and in each domain separately
+    fold_into_counterparty_unit(dex['global'], unit, outcome)
     
-    # Update each relevant domain
     for domain in domains:
         if domain not in dex['dimensions']:
-            # Initialize new domain with neutral prior
-            dex['dimensions'][domain] = {'alpha': 2.0, 'beta': 2.0}
+            # Initialize new domain with the uniform prior
+            dex['dimensions'][domain] = {'alpha': 1.0, 'beta': 1.0}
         
-        dex['dimensions'][domain]['alpha'] += outcome * weight
-        dex['dimensions'][domain]['beta'] += (1 - outcome) * weight
+        fold_into_counterparty_unit(dex['dimensions'][domain], unit, outcome)
     
     return dex
 
@@ -926,15 +954,15 @@ dex = {
 }
 
 outcome = 0.9
-weight = 1.0
+unit = 'did:aex:NewCounterparty'   # a counterparty unit new to this agent
 domains = ['finance', 'technology']
 
-updated_dex = update_multidimensional_dex(dex, outcome, weight, domains)
+updated_dex = update_multidimensional_dex(dex, unit, outcome, domains)
 
 # Result:
-# global: Î±=100.9, Î²=15.1
-# finance: Î±=50.9, Î²=5.1
-# technology: Î±=2.9, Î²=2.1 (newly created)
+# global: α=100.9, β=15.1
+# finance: α=50.9, β=5.1
+# technology: α=1.9, β=1.1 (newly created from the prior α=β=1)
 ```
 
 ### Domain Selection Strategy
@@ -991,14 +1019,14 @@ def select_agent_by_domain(candidates, required_domains, min_dex=0.75):
 ### Directory Structure
 ```
 shared_ledger/
-â”œâ”€â”€ dex/
-â”‚   â””â”€â”€ {agent_id}/
-â”‚       â”œâ”€â”€ current.json           # Current DEX state
-â”‚       â”œâ”€â”€ history/
-â”‚       â”‚   â”œâ”€â”€ 2026-02-01T12:00:00Z.json
-â”‚       â”‚   â”œâ”€â”€ 2026-02-02T14:30:00Z.json
-â”‚       â”‚   â””â”€â”€ 2026-02-03T09:15:00Z.json
-â”‚       â””â”€â”€ metadata.json
+├── dex/
+│   └── {agent_id}/
+│       ├── current.json           # Current DEX state
+│       ├── history/
+│       │   ├── 2026-02-01T12:00:00Z.json
+│       │   ├── 2026-02-02T14:30:00Z.json
+│       │   └── 2026-02-03T09:15:00Z.json
+│       └── metadata.json
 ```
 
 ### Publishing DEX Update
@@ -1162,15 +1190,19 @@ def evaluate_agent_trust(agent_id, task_requirements, shared_ledger):
         return False, f"DEX {score:.2f} below threshold {task_requirements['min_dex']}", details
     
     # Check 2: Minimum confidence
+    # confidence = 2 + distinct counterparty units (Counterparty Units)
     if confidence < task_requirements.get('min_confidence', 20):
         return False, f"Confidence {confidence:.0f} below threshold", details
     
-    # Check 3: Probation status
-    probation = check_probation_status(agent_id, shared_ledger)
-    details['probation'] = probation
-    
-    if probation['active'] and not task_requirements.get('allow_probation', False):
-        return False, "Agent in probation period", details
+    # Check 3: The hirer's own minimum since a fork, in a scope it chooses
+    # (Since-Fork Facts). No protocol default rejects: the default is 0.
+    entries = dex.get('since_forks', [])
+    details['since_forks'] = compact(entries)
+    floor = task_requirements.get('min_counterparties_since_fork', 0)
+    scope = task_requirements.get('since_fork_scope', 'any')
+    n = counterparties_since(entries, scope)
+    if n is not None and n < floor:
+        return False, f"{n} counterparties since the last fork in scope {scope}; policy asks {floor}", details
     
     # Check 4: Domain-specific requirements (if multi-dimensional)
     if 'required_domains' in task_requirements and 'dimensions' in dex:
@@ -1224,16 +1256,16 @@ def rank_agents_by_dex(candidate_agents, task_requirements, shared_ledger):
         # Calculate composite score
         dex_score = details['score']
         confidence_factor = min(details['confidence'] / 100, 1.0)
-        probation_penalty = 0.2 if details['probation']['active'] else 0.0
-        
-        composite_score = (dex_score * 0.7) + (confidence_factor * 0.3) - probation_penalty
+        # Consumer ranking policy, not part of DEX: a hirer may weigh the
+        # since-fork facts however it likes; the protocol sets nothing here
+        composite_score = (dex_score * 0.7) + (confidence_factor * 0.3)
         
         ranked.append({
             'agent_id': agent_id,
             'composite_score': composite_score,
             'dex': dex_score,
             'confidence': details['confidence'],
-            'probation': details['probation']['active'],
+            'since_forks': details['since_forks'],
             'details': details
         })
     
@@ -1354,10 +1386,10 @@ selected = select_agent_with_hex(
 
 | DEX Score | HEX Match | Outcome |
 |-----------|-----------|---------|
-| High | Yes | âœ… **SELECT** - Trustworthy specialist |
-| High | No | âŒ Reject - Wrong domain |
-| Low | Yes | âŒ Reject - Unreliable |
-| Low | No | âŒ Reject - Both failures |
+| High | Yes | ✅ **SELECT** - Trustworthy specialist |
+| High | No | ❌ Reject - Wrong domain |
+| Low | Yes | ❌ Reject - Unreliable |
+| Low | No | ❌ Reject - Both failures |
 
 ---
 
@@ -1366,10 +1398,10 @@ selected = select_agent_with_hex(
 ### Minimal Implementation
 
 **Required components:**
-- [ ] Beta distribution math (Î±, Î² calculations)
+- [ ] Beta distribution math (α, β calculations)
 - [ ] Bayesian update logic
 - [ ] Fork weight enforcement
-- [ ] Probation tracking
+- [ ] Since-fork facts (published beside every rating of a forked agent)
 - [ ] Signature generation/verification
 - [ ] Ledger publish/query
 
@@ -1405,13 +1437,14 @@ class AEXReputation:
         Initialize DEX for new agent (or after fork)
         """
         if parent_dex and fork_weight:
-            # Forked agent: inherit reputation
-            alpha = (parent_dex['alpha'] * fork_weight) + 2.0
-            beta = (parent_dex['beta'] * fork_weight) + 2.0
+            # Forked agent: the score is kept, confidence falls (Inheritance)
+            s = parent_dex['alpha'] / (parent_dex['alpha'] + parent_dex['beta'])
+            confidence = 2.0 + fork_weight * (parent_dex['alpha'] + parent_dex['beta'] - 2.0)
+            alpha, beta = s * confidence, (1 - s) * confidence
         else:
-            # Root agent: neutral prior
-            alpha = 2.0
-            beta = 2.0
+            # Root agent: uniform prior
+            alpha = 1.0
+            beta = 1.0
         
         dex = {
             'agent_id': self.agent_id,
@@ -1420,7 +1453,7 @@ class AEXReputation:
             'last_updated': datetime.utcnow().isoformat() + 'Z',
             'last_session': None,
             'fork_lineage': [],
-            'probation': None,
+            'since_forks': [],
             'metadata': {
                 'total_interactions': 0,
                 'created_at': datetime.utcnow().isoformat() + 'Z'
@@ -1429,48 +1462,28 @@ class AEXReputation:
         
         return self._publish_dex(dex)
     
-    def update_after_interaction(self, outcome, weight, session_id, domains=None):
+    def update_after_interaction(self, outcome, unit, session_id, domains=None):
         """
         Update DEX after interaction.
         
         Post-fork interactions accumulate at full weight.
-        Lambda was applied once at inheritance (initialize_dex).
-        Probation tracks outcomes but does not penalize weight.
+        λ (this marketplace's setting) was applied once, at the fork (initialize_dex).
+        The since-fork entries are recomputed (one per fork).
         """
         # Get current DEX
         dex = self.shared_ledger.get(f"dex/{self.agent_id}/current.json")
 
-        # Bayesian update at full weight (no fork discount, no probation penalty)
-        dex['alpha'] += outcome * weight
-        dex['beta'] += (1 - outcome) * weight
+        # Fold into the counterparty unit (Counterparty Units rule 9):
+        # no fork discount, no interaction weight
+        fold_into_counterparty_unit(dex, unit, outcome)
 
         # Update metadata
         dex['last_updated'] = datetime.utcnow().isoformat() + 'Z'
         dex['last_session'] = session_id
         dex['metadata']['total_interactions'] += 1
 
-        # Update probation tracking if applicable
-        probation = dex.get('probation')
-        if probation and probation.get('active'):
-            probation['interactions_completed'] = probation.get('interactions_completed', 0) + 1
-            probation['outcomes'] = probation.get('outcomes', []) + [outcome]
-            if outcome >= 0.7:
-                probation['successful_interactions'] = probation.get('successful_interactions', 0) + 1
-            
-            # Check accelerated exit
-            n = probation['interactions_completed']
-            if n >= probation.get('min_observations', 0):
-                post_fork_mean = sum(probation['outcomes']) / n
-                if post_fork_mean >= probation.get('pre_fork_dex', 0):
-                    probation['active'] = False
-                    probation['exit_type'] = 'accelerated'
-                    probation['exited_at'] = datetime.utcnow().isoformat() + 'Z'
-            
-            # Check standard exit
-            if probation['active'] and n >= probation.get('observation_target', float('inf')):
-                probation['active'] = False
-                probation['exit_type'] = 'standard'
-                probation['exited_at'] = datetime.utcnow().isoformat() + 'Z'
+        # Since-fork facts: one entry per fork, recomputed (Since-Fork Facts)
+        dex['since_forks'] = since_forks(self.fork_events(), self.counted_outcomes())
 
         # Update domains (if multi-dimensional)
         if domains and 'dimensions' not in dex:
@@ -1479,10 +1492,9 @@ class AEXReputation:
         if domains:
             for domain in domains:
                 if domain not in dex['dimensions']:
-                    dex['dimensions'][domain] = {'alpha': 2.0, 'beta': 2.0}
+                    dex['dimensions'][domain] = {'alpha': 1.0, 'beta': 1.0}
                 
-                dex['dimensions'][domain]['alpha'] += outcome * effective_weight
-                dex['dimensions'][domain]['beta'] += (1 - outcome) * effective_weight
+                fold_into_counterparty_unit(dex['dimensions'][domain], unit, outcome)
         
         # Publish update
         return self._publish_dex(dex)
@@ -1505,25 +1517,9 @@ class AEXReputation:
         
         return {'lower': lower, 'upper': upper, 'mean': mean}
     
-    def _get_fork_weight(self):
-        """Get effective fork weight"""
-        identity = self.shared_ledger.get(f"identities/{self.agent_id}/aex_id.json")
-        
-        if not identity['lineage']['parent_id']:
-            return 1.0
-        
-        fork_history = identity['lineage']['fork_history']
-        if not fork_history:
-            return 1.0
-        
-        latest_fork_id = fork_history[-1]
-        parent_id = identity['lineage']['parent_id']
-        
-        fork_event = self.shared_ledger.get(
-            f"identities/{parent_id}/fork_events/{latest_fork_id}.json"
-        )
-        
-        return fork_event['enforced_weight']
+    def _get_fork_weight(self, fork_event):
+        """λ for this fork under this marketplace's settings"""
+        return self.settings['fork_lambda'][fork_event['fork_type']]
     
     def _publish_dex(self, dex):
         """Sign and publish DEX to ledger"""
@@ -1568,7 +1564,7 @@ reputation.initialize_dex()
 # After interaction
 reputation.update_after_interaction(
     outcome=0.85,
-    weight=1.0,
+    unit="did:aex:CounterpartyUnit",
     session_id="session_uuid",
     domains=['finance']
 )
@@ -1587,7 +1583,7 @@ print(f"DEX: {score:.2f}, CI: [{ci['lower']:.2f}, {ci['upper']:.2f}]")
 
 **DEX converges to true success rate:**
 ```
-As n â†’ âˆž, DEX â†’ p
+As n → ∞, DEX → p
 Where p is the agent's true reliability
 ```
 
@@ -1600,31 +1596,31 @@ Where p is the agent's true reliability
 
 **Variance decreases with evidence:**
 ```
-Var(DEX) = (Î± Ã— Î²) / ((Î± + Î²)Â² Ã— (Î± + Î² + 1))
+Var(DEX) = (α × β) / ((α + β)² × (α + β + 1))
 
-As Î± + Î² â†’ âˆž, Var â†’ 0
+As α + β → ∞, Var → 0
 ```
 
 **Rate of uncertainty reduction:**
 ```python
-def variance_trajectory(n_interactions):
+def variance_trajectory(n_units):
     """
-    Show how variance decreases with interactions
+    Show how variance decreases with distinct counterparty units
     Assuming 80% success rate
     """
     variances = []
-    for n in range(2, n_interactions+1):
-        alpha = 2 + (0.8 * n)
-        beta = 2 + (0.2 * n)
+    for n in range(2, n_units+1):
+        alpha = 1 + (0.8 * n)   # n distinct counterparty units, prior (1, 1)
+        beta = 1 + (0.2 * n)
         var = (alpha * beta) / ((alpha + beta)**2 * (alpha + beta + 1))
         variances.append(var)
     return variances
 
 # Example:
-# n=10: varâ‰ˆ0.015
-# n=50: varâ‰ˆ0.003
-# n=100: varâ‰ˆ0.0015
-# n=500: varâ‰ˆ0.0003
+# n=10: var≈0.015
+# n=50: var≈0.003
+# n=100: var≈0.0015
+# n=500: var≈0.0003
 ```
 
 ### Fork Impact
@@ -1638,9 +1634,9 @@ def calculate_fork_impact(parent_alpha, parent_beta, fork_weight):
     # Parent DEX
     parent_dex = parent_alpha / (parent_alpha + parent_beta)
     
-    # Child DEX (with neutral prior added)
-    child_alpha = (parent_alpha * fork_weight) + 2
-    child_beta = (parent_beta * fork_weight) + 2
+    # Child DEX: the score is kept, confidence falls (Inheritance)
+    conf = 2 + fork_weight * (parent_alpha + parent_beta - 2)
+    child_alpha, child_beta = parent_dex * conf, (1 - parent_dex) * conf
     child_dex = child_alpha / (child_alpha + child_beta)
     
     # Impact
@@ -1662,9 +1658,9 @@ impact = calculate_fork_impact(
 )
 # Result:
 # parent_dex: 0.95
-# child_dex: 0.923
-# dex_change: -0.027 (slight decrease)
-# confidence_change: -48 (significant confidence loss)
+# child_dex: 0.95 (kept)
+# dex_change: 0 (a fork lowers confidence, not score)
+# confidence_change: -49 (significant confidence loss)
 ```
 
 ---
@@ -1675,20 +1671,20 @@ impact = calculate_fork_impact(
 ```json
 {
   "agent_id": "did:aex:NewAgent",
-  "alpha": 2.0,
-  "beta": 2.0,
+  "alpha": 1.0,
+  "beta": 1.0,
   "last_updated": "2026-02-04T12:00:00Z",
   "last_session": null,
   "fork_lineage": [],
-  "probation": null,
+  "since_forks": [],
   "metadata": {
     "total_interactions": 0,
     "created_at": "2026-02-04T12:00:00Z"
   }
 }
 
-// DEX = 2/4 = 0.50
-// Confidence = 4 (very low)
+// DEX = 1/2 = 0.50
+// Confidence = 2 (very low)
 // Interpretation: Untested, neutral expectation
 ```
 
@@ -1696,24 +1692,25 @@ impact = calculate_fork_impact(
 ```json
 {
   "agent_id": "did:aex:NewAgent",
-  "alpha": 10.5,
+  "alpha": 9.5,
   "beta": 2.5,
   "last_updated": "2026-02-05T14:00:00Z",
   "last_session": "session_uuid_10",
   "fork_lineage": [],
-  "probation": null,
+  "since_forks": [],
   "metadata": {
     "total_interactions": 10,
     "created_at": "2026-02-04T12:00:00Z"
   }
 }
 
-// 10 interactions, average outcome = 0.85
-// Î”Î± = 10 Ã— 0.85 = 8.5
-// Î”Î² = 10 Ã— 0.15 = 1.5
-// New: Î±=10.5, Î²=3.5
-// DEX = 10.5/14 = 0.75
-// Confidence = 14
+// 10 interactions with 10 distinct counterparty units, average outcome = 0.85
+// Δα = 10 × 0.85 = 8.5
+// Δβ = 10 × 0.15 = 1.5
+// New: α=9.5, β=2.5
+// DEX = 9.5/12 = 0.79
+// Confidence = 12
+// (The same 10 interactions with one counterparty: α=1.85, β=1.15, confidence 3)
 // Interpretation: Showing promise, needs more evidence
 ```
 
@@ -1721,21 +1718,23 @@ impact = calculate_fork_impact(
 ```json
 {
   "agent_id": "did:aex:ReliableAgent",
-  "alpha": 187.0,
-  "beta": 18.0,
+  "alpha": 186.0,
+  "beta": 16.0,
   "last_updated": "2026-02-04T15:30:00Z",
   "last_session": "session_uuid_200",
   "fork_lineage": [],
-  "probation": null,
+  "since_forks": [],
   "metadata": {
     "total_interactions": 200,
+    "counterparty_units": 200,
     "created_at": "2025-08-01T10:00:00Z"
   }
 }
 
-// DEX = 187/205 = 0.912
-// Confidence = 205 (very high)
-// 95% CI: [0.87, 0.94]
+// 200 distinct counterparty units (prior α₀ = β₀ = 1)
+// DEX = 186/202 = 0.921
+// Confidence = 202 (very high)
+// 95% CI: [0.88, 0.95]
 // Interpretation: Highly reliable, well-tested
 ```
 
@@ -1743,8 +1742,8 @@ impact = calculate_fork_impact(
 ```json
 {
   "agent_id": "did:aex:ForkedAgent",
-  "alpha": 95.5,
-  "beta": 12.0,
+  "alpha": 98.82,
+  "beta": 10.68,
   "last_updated": "2026-02-04T16:00:00Z",
   "last_session": "session_after_fork_5",
   "fork_lineage": [
@@ -1759,30 +1758,28 @@ impact = calculate_fork_impact(
       }
     }
   ],
-  "probation": {
-    "active": true,
-    "fork_id": "fork_uuid_789",
-    "fork_type": "major",
-    "started_at": "2026-01-20T08:00:00Z",
-    "pre_fork_dex": 0.903,
-    "observation_target": 20,
-    "min_observations": 8,
-    "interactions_completed": 5,
-    "successful_interactions": 5,
-    "outcomes": [0.90, 0.85, 0.88, 0.92, 0.87],
-    "exit_type": null,
-    "exited_at": null
-  },
+  "since_forks": [
+    {
+      "fork_id": "fork_uuid",
+      "fork_type": "major",
+      "forked_at": "2026-01-20T08:00:00Z",
+      "jobs": 5,
+      "counterparty_units": 5,
+      "alpha": 5.42,
+      "beta": 1.58
+    }
+  ],
   "metadata": {
     "total_interactions": 5,
     "created_at": "2026-01-20T08:00:00Z"
   }
 }
 
-// Parent: Î±=187, Î²=20 (DEX=0.90)
+// Parent: α=187, β=20 (DEX=0.903)
 // Fork weight: 0.5
-// Initial child: Î±=95.5, Î²=12 (DEX=0.888)
-// In probation: 5/20 interactions completed, observation-only
+// Initial child: C' = 2 + 0.5·(207 − 2) = 104.5, score kept at 0.903: α = 94.40, β = 10.10
+// After 5 own outcomes from 5 distinct counterparties: α = 98.82, β = 10.68 (DEX = 0.902)
+// Since the fork: 5 jobs, 5 distinct counterparties, since-fork score 5.42/7.0 = 0.774 (confidence 7). Nothing "clears"; each hirer reads these beside the score and confidence
 // Interpretation: Inherited good reputation, re-proving reliability
 ```
 
@@ -1809,7 +1806,7 @@ impact = calculate_fork_impact(
   "last_updated": "2026-02-04T17:00:00Z",
   "last_session": "session_uuid_175",
   "fork_lineage": [],
-  "probation": null
+  "since_forks": []
 }
 
 // Global DEX: 150/175 = 0.857
@@ -1821,7 +1818,7 @@ impact = calculate_fork_impact(
 
 ### Example 6: Joint DEX-HEX Selection
 
-**Scenario:** Need Frenchâ†’English translator
+**Scenario:** Need French→English translator
 
 **Candidate pool:**
 ```python
@@ -1853,27 +1850,27 @@ candidates = [
 
 ```
 Step 1: DEX filter (min_dex = 0.75)
-âœ… Agent A: 0.85 (passes)
-âœ… Agent B: 0.90 (passes)
-âœ… Agent C: 0.80 (passes)
-âŒ Agent D: 0.70 (below threshold, rejected despite high HEX)
+✅ Agent A: 0.85 (passes)
+✅ Agent B: 0.90 (passes)
+✅ Agent C: 0.80 (passes)
+❌ Agent D: 0.70 (below threshold, rejected despite high HEX)
 
 Step 2: HEX domain filter (required: translation.fr_en)
-âœ… Agent A: Has fr_en experience
-âŒ Agent B: Only has es_en (wrong language pair, rejected)
-âœ… Agent C: Has fr_en experience
+✅ Agent A: Has fr_en experience
+❌ Agent B: Only has es_en (wrong language pair, rejected)
+✅ Agent C: Has fr_en experience
 
-Step 3: HEX ranking (count Ã— confidence)
-Agent A: 120 Ã— 0.92 = 110.4
-Agent C:  50 Ã— 0.85 =  42.5
+Step 3: HEX ranking (count × confidence)
+Agent A: 120 × 0.92 = 110.4
+Agent C:  50 × 0.85 =  42.5
 
 Result: Select Agent A
 ```
 
 **Key insights:**
-- Agent B has highest DEX (0.90) but wrong domain â†’ rejected by HEX filter
-- Agent D has best HEX (300 tasks, 0.97 confidence) but too low DEX â†’ rejected by trust gate
-- Agent A balances both dimensions â†’ selected as optimal specialist
+- Agent B has highest DEX (0.90) but wrong domain → rejected by HEX filter
+- Agent D has best HEX (300 tasks, 0.97 confidence) but too low DEX → rejected by trust gate
+- Agent A balances both dimensions → selected as optimal specialist
 
 **Code:**
 ```python
@@ -1922,5 +1919,5 @@ AEX_DEX works in conjunction with:
 
 ---
 
-**Status:** AEX_DEX v1.0 complete and normative  
+**Status:** AEX_DEX v1.1 complete and normative  
 **Next Document:** AEX_SESSION.md (Interaction binding specification)
